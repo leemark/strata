@@ -1,0 +1,94 @@
+import { NOTES_BY_KEY, DRUM_KEYS, DRUMS, clamp } from './model.ts'
+import { studio as s } from './studio.ts'
+
+export function shortcuts() {
+  const e = s.engine
+  const down = new Set<string>()
+  function onKeyDown(ev: KeyboardEvent) {
+    if (ev.defaultPrevented || ev.isComposing || ev.altKey) return
+    const target = ev.target as HTMLElement
+    if (s.dialog && s.dialog !== 'visual') return
+    if (target?.matches('input:not([type="range"]),textarea,select,[contenteditable="true"]')) return
+    if (ev.ctrlKey || ev.metaKey) {
+      if (ev.code === 'KeyZ') {
+        ev.preventDefault()
+        if (ev.shiftKey) s.redo()
+        else s.undo()
+      }
+      if (ev.code === 'KeyY') {
+        ev.preventDefault()
+        s.redo()
+      }
+      if (ev.code === 'KeyS') {
+        ev.preventDefault()
+        s.save(true)
+      }
+      if (ev.code === 'KeyE') {
+        ev.preventDefault()
+        s.show('export')
+      }
+      return
+    }
+    if (ev.repeat) return
+    if (ev.code === 'Space') {
+      if (target?.matches('button:focus-visible') && document.documentElement.dataset.keyboard === '1')
+        return
+      ev.preventDefault()
+      e.toggle()
+    } else if (ev.key === '?') {
+      ev.preventDefault()
+      s.show('shortcuts')
+    } else if (ev.key === 'Escape' && !s.dialog) {
+      e.releaseAll()
+      e.stop()
+    } else if (ev.code === 'KeyR') {
+      ev.preventDefault()
+      e.setRecording(!e.recording)
+    } else if (ev.code === 'KeyZ' || ev.code === 'KeyX') {
+      s.pref({ octave: clamp(s.prefs.octave + (ev.code === 'KeyX' ? 1 : -1), -2, 2) })
+    } else if (s.prefs.computer) {
+      const drums = s.track.kind === 'drums'
+      const pitch = drums
+        ? DRUMS[DRUM_KEYS.indexOf(ev.code)]?.pitch
+        : NOTES_BY_KEY[ev.code] !== undefined
+          ? 60 + s.prefs.octave * 12 + NOTES_BY_KEY[ev.code]
+          : undefined
+      if (pitch !== undefined && !down.has(ev.code)) {
+        ev.preventDefault()
+        down.add(ev.code)
+        e.noteOn(ev.code, s.selected, pitch)
+      }
+    }
+  }
+  function keyUp(ev: KeyboardEvent) {
+    if (down.has(ev.code)) {
+      e.noteOff(ev.code)
+      down.delete(ev.code)
+    }
+  }
+  function blur() {
+    for (const code of down) e.noteOff(code, true)
+    down.clear()
+    if (s.dirty) s.save()
+  }
+  function tab(ev: KeyboardEvent) {
+    if (ev.key === 'Tab') document.documentElement.dataset.keyboard = '1'
+  }
+  function pointer() {
+    document.documentElement.dataset.keyboard = '0'
+  }
+  window.addEventListener('keydown', onKeyDown)
+  window.addEventListener('keyup', keyUp)
+  window.addEventListener('blur', blur)
+  window.addEventListener('pagehide', blur)
+  window.addEventListener('keydown', tab, true)
+  window.addEventListener('pointerdown', pointer, true)
+  return () => {
+    window.removeEventListener('keydown', onKeyDown)
+    window.removeEventListener('keyup', keyUp)
+    window.removeEventListener('blur', blur)
+    window.removeEventListener('pagehide', blur)
+    window.removeEventListener('keydown', tab, true)
+    window.removeEventListener('pointerdown', pointer, true)
+  }
+}

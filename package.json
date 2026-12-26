@@ -1,0 +1,39 @@
+{
+  "name": "strata-studio",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -b --pretty false",
+    "test": "node --experimental-strip-types --test test/*.test.mjs",
+    "test:browser": "node test/browser.mjs",
+    "build:pages": "npm run typecheck && vite build --outDir docs && node scripts/verify-pages.mjs",
+    "build:portable": "npm run build && node scripts/standalone.mjs",
+    "test:samples": "node test/samples.mjs",
+    "test:exports": "node test/export-check.mjs",
+    "test:pages": "node test/pages.mjs",
+    "format": "prettier --write src test scripts *.ts package.json tsconfig.json index.html"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^6.0.0",
+    "@fontsource-variable/space-grotesk": "^6.0.0",
+    "@fontsource/ibm-plex-mono": "^6.0.0",
+    "immer": "^11.2.26",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "playwright-core": "^1.66.1",
+    "prettier": "^3.10.3",
+    "typescript": "5.9",
+    "vite": "^7.3.8"
+  }
+}

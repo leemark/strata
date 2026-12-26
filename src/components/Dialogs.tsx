@@ -1,0 +1,820 @@
+import { projectBlob } from '../audio/samples.ts'
+import { useRef, useState, useEffect } from 'react'
+import {
+  AudioLines,
+  Check,
+  ChevronRight,
+  Download,
+  Drum,
+  FileJson,
+  FolderOpen,
+  Heart,
+  Keyboard,
+  LoaderCircle,
+  Music2,
+  Piano,
+  Play,
+  Plus,
+  Save,
+  Search,
+  Shuffle,
+  Trash2,
+  Upload,
+} from 'lucide-react'
+import { studio as s } from '../studio.ts'
+import {
+  firstLight,
+  formatClock,
+  hasSolo,
+  audible,
+  newProject,
+  niceFilename,
+  seconds,
+} from '../model.ts'
+import type { Preset } from '../model.ts'
+import { download, loadProject, projectList, removeProject, writeMidi } from '../files.ts'
+import { Dialog, cx, IconButton, Switch, WaveIcon } from '../ui/controls.tsx'
+import { randomPatch } from './Synth.tsx'
+import { FullVisual } from './Display.tsx'
+import { importProject } from './Chrome.tsx'
+
+const dismiss = () => s.show(null)
+function Cancel() {
+  return (
+    <button className="secondary" onClick={dismiss} type="button">
+      Cancel
+    </button>
+  )
+}
+
+type ExportKind = 'WAV' | 'MIDI' | 'Project'
+function ExportDialog() {
+  const [format, setFormat] = useState<ExportKind>('WAV')
+  const [rate, setRate] = useState(44100)
+  const [cycles, setCycles] = useState(1)
+  const [name, setName] = useState(s.p.name)
+  const [tail, setTail] = useState(true)
+  const [progress, setProgress] = useState<number | null>(null)
+  const [error, setError] = useState('')
+  const busy = progress !== null
+  const active = s.p.tracks.filter(t => audible(t, hasSolo(s.p)) && t.volume > 0 && t.notes.length)
+  const layers = s.p.layers.filter(l => audible(l, hasSolo(s.p)) && l.enabled && l.volume > 0)
+  const empty = format === 'WAV' && (!s.p.master || (!active.length && !layers.length))
+  const duration = seconds(s.p) * cycles
+  const extension = { WAV: 'wav', MIDI: 'mid', Project: 'strata.json' }[format]
+  const types = [
+    { key: 'WAV', Icon: AudioLines, desc: 'Stereo audio' },
+    { key: 'MIDI', Icon: Music2, desc: 'Note data' },
+    { key: 'Project', Icon: FileJson, desc: 'Editable session' },
+  ] as const
+  async function exportFile() {
+    if (busy) return
+    const file = niceFilename(name || s.p.name) + '.' + extension
+    setError('')
+    try {
+      if (format === 'Project') {
+        setProgress(0)
+        download(await projectBlob(s.p), file)
+      }
+      if (format === 'MIDI') download(new Blob([writeMidi(s.p)], { type: 'audio/midi' }), file)
+      if (format === 'WAV') {
+        setProgress(0)
+        const blob = await s.engine.bounce(s.p, rate, cycles, tail, setProgress)
+        download(blob, file)
+      }
+      dismiss()
+      s.notify('Downloaded ' + file)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Couldn’t export this project.')
+      setProgress(null)
+    }
+  }
+  return (
+    <Dialog
+      title="Export project"
+      className="export-dialog"
+      close={() => {
+        if (!busy) dismiss()
+      }}
+    >
+      <div className="dialog-body">
+        <div className="export-formats">
+          {types.map(({ key, Icon, desc }) => (
+            <button
+              type="button"
+              aria-pressed={format === key}
+              disabled={busy}
+              key={key}
+              className={cx('format-card', format === key && 'chosen')}
+              onClick={() => {
+                setFormat(key)
+                setError('')
+              }}
+            >
+              <Icon />
+              <strong>{key}</strong>
+              <span>{desc}</span>
+            </button>
+          ))}
+        </div>
+        <label className="field">
+          File name
+          <div className="file-name">
+            <input
+              type="text"
+              value={name}
+              placeholder={s.p.name}
+              aria-label="File name"
+              disabled={busy}
+              maxLength={72}
+              onChange={e => setName(e.target.value)}
+            />
+            <span>.{extension}</span>
+          </div>
+        </label>
+        {format === 'WAV' && (
+          <>
+            <div className="field-row">
+              <label className="field">
+                Sample rate
+                <select value={rate} onChange={e => setRate(+e.target.value)} disabled={busy}>
+                  <option value={44100}>44.1 kHz</option>
+                  <option value={48000}>48 kHz</option>
+                </select>
+              </label>
+              <label className="field">
+                Length
+                <select value={cycles} onChange={e => setCycles(+e.target.value)} disabled={busy}>
+                  {[1, 2, 4, 8, 16]
+                    .filter(n => seconds(s.p) * n + 10 <= 390)
+                    .map(n => (
+                      <option key={n} value={n}>
+                        {s.p.bars * n} {s.p.bars * n === 1 ? 'bar' : 'bars'} ·{' '}
+                        {formatClock(seconds(s.p) * n).slice(0, 5)}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            </div>
+            <div className="switch-line">
+              <Switch
+                label="Include release and effects tail"
+                disabled={busy}
+                on={tail}
+                change={setTail}
+              />
+            </div>
+            {!empty && (
+              <p className="fine">
+                16-bit stereo WAV · {active.length} {active.length === 1 ? 'track' : 'tracks'} ·{' '}
+                {layers.length} {layers.length === 1 ? 'soundscape' : 'soundscapes'} ·{' '}
+                {duration.toFixed(1)} s{tail ? ' + tail' : ''}
+              </p>
+            )}
+            {empty && (
+              <div className="warning-box">
+                The mix is silent. Add notes or enable a layer, then check mute, solo and volume.
+              </div>
+            )}
+          </>
+        )}
+        {format === 'MIDI' && (
+          <p className="fine">
+            Exports all {s.p.tracks.length} note tracks, velocity, swing and tempo as a standard MIDI
+            file. Assign instruments when you open it in another DAW.
+          </p>
+        )}
+        {format === 'Project' && (
+          <p className="fine">
+            Save the editable notes, synth settings, mixer levels and soundscape choices and any imported
+            audio. Choose Import project in the project menu to open it again.
+          </p>
+        )}
+        {busy && <progress value={progress!} max={1} />}
+        {error && (
+          <div role="alert" className="warning-box">
+            {error}
+          </div>
+        )}
+      </div>
+      <div className="dialog-actions">
+        {!busy && <Cancel />}
+        <button className="primary" disabled={busy || empty} onClick={exportFile}>
+          {busy ? (
+            <>
+              <LoaderCircle className="spin" size={16} />
+              Rendering {Math.round(progress! * 100)}%
+            </>
+          ) : (
+            <>
+              <Download size={16} />
+              Download {format === 'Project' ? 'project' : format}
+            </>
+          )}
+        </button>
+      </div>
+    </Dialog>
+  )
+}
+function PresetDialog() {
+  const [filter, setFilter] = useState('All')
+  const [query, setQuery] = useState('')
+  const isDrum = s.track.kind === 'drums'
+  const all = s.bank
+  const categories = ['All', ...new Set(all.map(item => item.category)), 'Favorites']
+  const favorite = (p: Preset) => s.library.favorites.includes(p.id)
+  const options = all.filter(
+    p =>
+      (filter === 'All' || p.category === filter || (filter === 'Favorites' && favorite(p))) &&
+      (p.name + ' ' + p.category + ' ' + p.patch.wave).toLowerCase().includes(query.trim().toLowerCase())
+  )
+  function choose(p: Preset) {
+    s.choosePreset(p)
+    if (!s.engine.playing) s.engine.testNote(s.selected, isDrum ? 36 : 60, 0.76)
+  }
+  function remove(item: Preset) {
+    s.ask({
+      title: 'Delete ' + item.name + '?',
+      message: 'Existing tracks will keep their sound settings.',
+      action: 'Delete preset',
+      onConfirm: () => {
+        s.removePreset(item.id)
+        s.show('presets')
+      },
+    })
+  }
+  return (
+    <Dialog title={isDrum ? 'Drum kits' : 'Presets'} wide className="preset-dialog">
+      <div className="dialog-body">
+        <div className="preset-search">
+          <Search size={17} />
+          <input
+            type="search"
+            aria-label="Search presets"
+            placeholder="Search presets"
+            value={query}
+            onChange={e => setQuery(e.target.value)}
+          />
+        </div>
+        <div className="categories">
+          {categories.map(c => (
+            <button
+              aria-pressed={filter === c}
+              type="button"
+              key={c}
+              className={cx(c === filter && 'chosen')}
+              onClick={() => setFilter(c)}
+            >
+              {c === 'Favorites' && <Heart size={13} />} {c}
+            </button>
+          ))}
+        </div>
+        <div className="preset-list">
+          {options.map(item => {
+            const active = s.track.preset === item.id
+            return (
+              <div key={item.id} className={cx('preset-option', active && 'chosen')}>
+                <button
+                  type="button"
+                  className="preset-option-name"
+                  aria-label={'Load ' + item.name}
+                  aria-pressed={active}
+                  onClick={() => choose(item)}
+                  onDoubleClick={dismiss}
+                >
+                  <span className="option-wave">
+                    {isDrum ? <Drum size={18} /> : <WaveIcon wave={item.patch.wave} width={21} />}
+                  </span>
+                  <span className="option-text">
+                    <b className="truncate">{item.name}</b>
+                    <small>{item.category}</small>
+                  </span>
+                  {active && <Check className="preset-check" size={16} />}
+                </button>
+                {item.category === 'Custom' && (
+                  <IconButton
+                    label={'Delete ' + item.name}
+                    className="compact"
+                    onClick={() => remove(item)}
+                  >
+                    <Trash2 />
+                  </IconButton>
+                )}
+                <IconButton
+                  className={cx('compact', 'option-favorite', favorite(item) && 'liked')}
+                  aria-pressed={favorite(item)}
+                  label={'Favorite ' + item.name}
+                  onClick={() => s.favorite(item.id)}
+                >
+                  <Heart fill={favorite(item) ? 'currentColor' : 'none'} />
+                </IconButton>
+              </div>
+            )
+          })}
+          {!options.length && (
+            <p className="no-results">
+              {filter === 'Favorites' && !query
+                ? 'Use the heart beside a preset to add it here.'
+                : 'No matching presets.'}
+            </p>
+          )}
+        </div>
+      </div>
+      <div className="dialog-actions">
+        {!isDrum && (
+          <>
+            <button
+              className="secondary"
+              onClick={() => {
+                randomPatch()
+                if (!s.engine.playing) s.engine.testNote(s.selected, 60)
+                dismiss()
+              }}
+            >
+              <Shuffle size={15} />
+              Randomize
+            </button>
+            <button className="secondary" onClick={() => s.show('save-patch')}>
+              <Save size={15} />
+              Save preset
+            </button>
+          </>
+        )}
+        <button className="dark-btn push" onClick={dismiss}>
+          Done
+        </button>
+      </div>
+    </Dialog>
+  )
+}
+function TextDialog({
+  title,
+  label,
+  initial,
+  max = 50,
+  submit,
+  action,
+}: {
+  title: string
+  label: string
+  initial: string
+  max?: number
+  submit: (v: string) => void
+  action: string
+}) {
+  const [name, setName] = useState(initial)
+  const input = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    input.current?.focus()
+    input.current?.select()
+  }, [])
+  return (
+    <Dialog title={title}>
+      <form
+        onSubmit={e => {
+          e.preventDefault()
+          if (name.trim()) submit(name.trim())
+        }}
+      >
+        <div className="dialog-body">
+          <label className="field">
+            {label}
+            <input
+              type="text"
+              ref={input}
+              value={name}
+              onChange={e => setName(e.target.value)}
+              maxLength={max}
+              required
+            />
+          </label>
+        </div>
+        <div className="dialog-actions">
+          <Cancel />
+          <button className="primary" disabled={!name.trim()} type="submit">
+            {action}
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  )
+}
+function Projects() {
+  const projects = projectList()
+  const [error, setError] = useState('')
+  function open(key: string) {
+    try {
+      const p = loadProject(key)
+      if (!p) throw new Error()
+      s.open(p)
+    } catch {
+      setError('This project could not be opened. The saved version is unchanged.')
+    }
+  }
+  function remove(id: string, name: string) {
+    s.ask({
+      title: 'Delete ' + name + '?',
+      message:
+        'This removes its saved copy from this browser. Download a project file first if you need a backup.',
+      action: 'Delete project',
+      onConfirm: () => {
+        removeProject(id)
+        s.show('projects')
+      },
+    })
+  }
+  return (
+    <Dialog title="Your projects">
+      <div className="dialog-body">
+        <div className="project-list">
+          {projects.map(p => {
+            const current = p.id === s.p.id
+            return (
+              <div key={p.id} className="stored">
+                <button className="stored-name" onClick={() => (current ? dismiss() : open(p.id))}>
+                  <span className="option-wave">
+                    <FolderOpen size={18} />
+                  </span>
+                  <span className="option-text">
+                    <b className="truncate">{p.name}</b>
+                    <small>
+                      {p.bars} {p.bars === 1 ? 'bar' : 'bars'} · {p.bpm} BPM ·{' '}
+                      {new Date(p.saved).toLocaleDateString()}
+                    </small>
+                  </span>
+                </button>
+                {current ? (
+                  <span className="current-project">Current</span>
+                ) : (
+                  <IconButton label={'Delete ' + p.name} onClick={() => remove(p.id, p.name)}>
+                    <Trash2 />
+                  </IconButton>
+                )}
+              </div>
+            )
+          })}
+        </div>
+        {error && (
+          <p role="alert" className="warning-box">
+            {error}
+          </p>
+        )}
+        <p className="fine">
+          Projects autosave in this browser. Export a project file to take your work to another device.
+        </p>
+      </div>
+      <div className="dialog-actions">
+        <button className="secondary" onClick={importProject}>
+          <Upload size={16} />
+          Import project
+        </button>
+        <button className="dark-btn" onClick={() => s.show('new')}>
+          <Plus size={16} />
+          New project
+        </button>
+      </div>
+    </Dialog>
+  )
+}
+function AddTrack() {
+  return (
+    <Dialog title="Add a track">
+      <div className="dialog-body">
+        <button className="option-row" onClick={() => s.addTrack('synth')}>
+          <Piano />
+          <span>
+            <b>Synthesizer</b>
+            <small>Play, record or draw pitched notes.</small>
+          </span>
+          <ChevronRight />
+        </button>
+        <button className="option-row" onClick={() => s.addTrack('drums')}>
+          <Drum />
+          <span>
+            <b>Drum kit</b>
+            <small>Sequence eight synthesized percussion sounds.</small>
+          </span>
+          <ChevronRight />
+        </button>
+        <button
+          className="option-row"
+          onClick={() => {
+            dismiss()
+            s.switchTo('Soundscapes')
+          }}
+        >
+          <AudioLines />
+          <span>
+            <b>Soundscape</b>
+            <small>Layer a continuous ambient recording.</small>
+          </span>
+          <ChevronRight />
+        </button>
+      </div>
+    </Dialog>
+  )
+}
+function NewProject() {
+  const [name, setName] = useState('')
+  const [blank, setBlank] = useState(true)
+  function create() {
+    const project = blank ? newProject(name.trim() || 'Untitled Project') : firstLight()
+    if (name.trim()) project.name = name.trim()
+    s.open(project)
+    s.switchTo('Synth')
+  }
+  return (
+    <Dialog title="New project">
+      <div className="dialog-body">
+        <label className="field">
+          Project name
+          <input
+            type="text"
+            value={name}
+            onChange={e => setName(e.target.value)}
+            placeholder={blank ? 'Untitled Project' : 'First Light'}
+            maxLength={50}
+            onKeyDown={ev => {
+              if (ev.key === 'Enter') create()
+            }}
+          />
+        </label>
+        <button
+          className={cx('option-row', blank && 'chosen')}
+          aria-pressed={blank}
+          onClick={() => setBlank(true)}
+        >
+          <Plus />
+          <span>
+            <b>Blank project</b>
+            <small>One synth track, ready to record.</small>
+          </span>
+          {blank && <Check />}
+        </button>
+        <button
+          className={cx('option-row', !blank && 'chosen')}
+          aria-pressed={!blank}
+          onClick={() => setBlank(false)}
+        >
+          <Play />
+          <span>
+            <b>First Light</b>
+            <small>Four-bar starter with pad, pluck, bass and drums.</small>
+          </span>
+          {!blank && <Check />}
+        </button>
+      </div>
+      <div className="dialog-actions">
+        <Cancel />
+        <button className="primary" onClick={create}>
+          Create project
+        </button>
+      </div>
+    </Dialog>
+  )
+}
+function Midi() {
+  return (
+    <Dialog title="MIDI input">
+      <div className="dialog-body">
+        <p className="fine">
+          Connect a MIDI controller to play the active track. Strata receives notes, velocity, pitch
+          bend, modulation and sustain.
+        </p>
+        {s.midiEnabled && (
+          <>
+            <h3 className="dialog-label">Connected inputs</h3>
+            {s.midiInputs.length ? (
+              s.midiInputs.map(input => (
+                <div className="detail-row" key={input.id}>
+                  <b>{input.name}</b>
+                  <span>{input.manufacturer}</span>
+                </div>
+              ))
+            ) : (
+              <p className="fine">
+                Waiting for a MIDI device. You can connect one while this page is open.
+              </p>
+            )}
+          </>
+        )}
+        {s.midiStatus && <div className="warning-box">{s.midiStatus}</div>}
+      </div>
+      <div className="dialog-actions">
+        <button className="secondary" onClick={dismiss}>
+          Close
+        </button>
+        <button className="dark-btn" disabled={s.midiBusy} onClick={() => s.toggleMidi(!s.midiEnabled)}>
+          {s.midiBusy ? 'Connecting…' : s.midiEnabled ? 'Disconnect MIDI' : 'Connect MIDI'}
+        </button>
+      </div>
+    </Dialog>
+  )
+}
+function Settings() {
+  return (
+    <Dialog title="Studio settings">
+      <div className="dialog-body">
+        <div className="settings-section">
+          <Switch
+            label="Play with the typing keyboard"
+            on={s.prefs.computer}
+            change={v => s.pref({ computer: v })}
+          />
+          <Switch
+            label="Animate the terrain display"
+            on={s.prefs.motion}
+            change={v => s.pref({ motion: v })}
+          />
+        </div>
+        <div className="detail-row">
+          <span>Keyboard labels</span>
+          <select
+            aria-label="Keyboard labels"
+            value={s.prefs.labels}
+            onChange={ev => s.pref({ labels: ev.target.value as typeof s.prefs.labels })}
+          >
+            <option value="Keys">Computer keys</option>
+            <option value="Notes">Note names</option>
+            <option value="Off">Hidden</option>
+          </select>
+        </div>
+        <div className="detail-row">
+          <span>MIDI input</span>
+          <button className="link" onClick={() => s.show('midi')}>
+            {s.midiEnabled ? 'Manage' : 'Connect'}
+            <ChevronRight size={14} />
+          </button>
+        </div>
+        <div className="detail-row">
+          <span>Audio engine</span>
+          <span className="mono">
+            {s.engine.ctx ? s.engine.ctx.sampleRate / 1000 + ' kHz · ' + s.engine.ctx.state : 'Ready'}
+          </span>
+        </div>
+        <div className="detail-row">
+          <span>Autosave</span>
+          <span>{s.storageIssue ? 'Unavailable' : s.dirty ? 'Saving…' : 'Local to this browser'}</span>
+        </div>
+        {s.storageIssue && (
+          <div className="warning-box">Export a project file to keep your changes.</div>
+        )}
+        <button className="option-row" onClick={() => s.show('shortcuts')}>
+          <Keyboard />
+          <span>
+            <b>Keyboard shortcuts</b>
+          </span>
+          <ChevronRight />
+        </button>
+      </div>
+      <div className="dialog-actions">
+        <button
+          className="secondary"
+          onClick={() => {
+            s.engine.reset(s.p)
+            dismiss()
+            s.notify('All sounds stopped')
+          }}
+        >
+          Stop all sounds
+        </button>
+        <button className="dark-btn" onClick={dismiss}>
+          Done
+        </button>
+      </div>
+    </Dialog>
+  )
+}
+function Shortcuts() {
+  const rows = [
+    ['Play or pause', 'Space'],
+    ['Stop and rewind', 'Esc'],
+    ['Record notes on the active track', 'R'],
+    ['Play white keys', 'A S D F G H J K L ; ’'],
+    ['Play black keys', 'W E T Y U O P'],
+    ['Drum pads', 'A S D F G H J K'],
+    ['Octave down or up', 'Z / X'],
+    ['Fine-tune a knob or fader', 'Shift + drag'],
+    ['Reset a control', 'Double-click'],
+    ['Select several notes', 'Shift + click'],
+    ['Move selected notes', 'Arrow keys'],
+    ['Delete selected notes', 'Delete'],
+    ['Select all notes on a track', 'Ctrl A'],
+    ['Duplicate selection', 'Ctrl D'],
+    ['Undo or redo', 'Ctrl Z / Ctrl Shift Z'],
+    ['Save in this browser', 'Ctrl S'],
+    ['Export project', 'Ctrl E'],
+    ['Show shortcuts', '?'],
+  ]
+  return (
+    <Dialog title="Keyboard shortcuts" className="shortcuts-dialog">
+      <div className="dialog-body">
+        <p className="fine">
+          Press Record and play the active instrument. Notes snap to sixteenths. Press R again to finish
+          recording or Stop to rewind.
+        </p>
+        <div className="hotkeys">
+          {rows.map(([title, keys]) => (
+            <div className="detail-row" key={title}>
+              <span>{title}</span>
+              <kbd>{keys}</kbd>
+            </div>
+          ))}
+        </div>
+        <p className="fine">
+          On a Mac, use ⌘ in place of Ctrl. Press Enter on a focused control to enter its value.
+        </p>
+      </div>
+    </Dialog>
+  )
+}
+function Confirm() {
+  const info = s.confirm!
+  return (
+    <Dialog title={info.title}>
+      <div className="dialog-body">
+        <p className="fine">{info.message}</p>
+      </div>
+      <div className="dialog-actions">
+        <Cancel />
+        <button
+          className="primary"
+          onClick={() => {
+            dismiss()
+            info.onConfirm()
+          }}
+        >
+          {info.action}
+        </button>
+      </div>
+    </Dialog>
+  )
+}
+export function Dialogs() {
+  switch (s.dialog) {
+    case 'export':
+      return <ExportDialog />
+    case 'presets':
+      return <PresetDialog />
+    case 'new':
+      return <NewProject />
+    case 'projects':
+      return <Projects />
+    case 'settings':
+      return <Settings />
+    case 'midi':
+      return <Midi />
+    case 'shortcuts':
+      return <Shortcuts />
+    case 'add-track':
+      return <AddTrack />
+    case 'visual':
+      return <FullVisual />
+    case 'confirm':
+      return <Confirm />
+    case 'rename':
+      return (
+        <TextDialog
+          title="Rename project"
+          action="Rename"
+          label="Project name"
+          initial={s.p.name}
+          submit={name => {
+            s.edit(p => {
+              p.name = name
+            })
+            dismiss()
+          }}
+        />
+      )
+    case 'rename-track':
+      return (
+        <TextDialog
+          title="Rename track"
+          action="Rename"
+          label="Track name"
+          initial={s.track.name}
+          max={32}
+          submit={name => {
+            s.trackEdit(t => {
+              t.name = name
+            })
+            dismiss()
+          }}
+        />
+      )
+    case 'save-patch':
+      return (
+        <TextDialog
+          title="Save preset"
+          action="Save preset"
+          label="Preset name"
+          initial={(s.current.name + ' copy').slice(0, 32)}
+          max={32}
+          submit={name => s.savePreset(name)}
+        />
+      )
+    default:
+      return null
+  }
+}
