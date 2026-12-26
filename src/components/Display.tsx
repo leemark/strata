@@ -8,11 +8,13 @@ import {
   ChevronRight,
   Heart,
   LayoutGrid,
+  Layers,
   Maximize2,
   Waves,
   X,
 } from 'lucide-react'
 import { studio as s } from '../studio.ts'
+import { PadLayers } from './PadLayers.tsx'
 import type { Visualization } from '../studio.ts'
 import { clamp, pad2 } from '../model.ts'
 import { peak } from '../audio/graph.ts'
@@ -38,7 +40,7 @@ function drawTerrain(
 ) {
   const count = 49
   const n = Math.min(440, Math.ceil(w / 2.3))
-  const body = s.track.patch
+  const body = s.tone
   const factor = Math.log2(body.cutoff / 2400)
   const breath = 0.012 * sin(t * 0.73) + 0.012 * sin(t * 0.45)
   const shift = 0.032 * sin(t * 0.42) + 0.017 * factor
@@ -266,58 +268,79 @@ export function Display() {
       <div className="display-screen">
         <Terrain />
         <div className="scope-grid" />
-        <div className="readout">
-          <div className="preset-id mono">
-            <span className="preset-light" /> {index < 0 ? '—' : pad2(index + 1).padStart(3, '0')}{' '}
-            <b>/</b>
-            <button
-              type="button"
-              className="preset-category mono"
-              title={'Browse ' + item.category + ' presets'}
-              aria-label={'Browse ' + item.category + ' presets'}
-              onClick={() => s.show('presets', item.category)}
-            >
-              {item.category} <ChevronDown size={12} />
-            </button>
-          </div>
-          <button
-            className="patch-name"
-            aria-label={item.name}
-            aria-description={s.modified ? 'Modified preset' : undefined}
-            onClick={() => s.show('presets')}
-            title="Browse presets"
-          >
-            {item.name}
-            {s.modified && <sup title="Modified">•</sup>}
-          </button>
-          <div className="patch-controls">
-            <div className="stepper">
-              <IconButton
-                label="Previous preset"
-                data-midi-learn="previous"
-                onClick={() => s.navigatePreset(-1)}
+        {s.layerSetup || s.track.patch.layer ? (
+          <PadLayers />
+        ) : (
+          <>
+            <div className="readout">
+              <div className="preset-id mono">
+                <span className="preset-light" /> {index < 0 ? '—' : pad2(index + 1).padStart(3, '0')}{' '}
+                <b>/</b>
+                <button
+                  type="button"
+                  className="preset-category mono"
+                  title={'Browse ' + item.category + ' presets'}
+                  aria-label={'Browse ' + item.category + ' presets'}
+                  onClick={() => s.show('presets', item.category)}
+                >
+                  {item.category} <ChevronDown size={12} />
+                </button>
+              </div>
+              <button
+                className="patch-name"
+                aria-label={item.name}
+                aria-description={s.modified ? 'Modified preset' : undefined}
+                onClick={() => s.show('presets')}
+                title="Browse presets"
               >
-                <ChevronLeft />
-              </IconButton>
-              <IconButton label="Next preset" data-midi-learn="next" onClick={() => s.navigatePreset(1)}>
-                <ChevronRight />
-              </IconButton>
+                {item.name}
+                {s.modified && <sup title="Modified">•</sup>}
+              </button>
+              <div className="patch-controls">
+                <div className="stepper">
+                  <IconButton
+                    label="Previous preset"
+                    data-midi-learn="previous"
+                    onClick={() => s.navigatePreset(-1)}
+                  >
+                    <ChevronLeft />
+                  </IconButton>
+                  <IconButton
+                    label="Next preset"
+                    data-midi-learn="next"
+                    onClick={() => s.navigatePreset(1)}
+                  >
+                    <ChevronRight />
+                  </IconButton>
+                </div>
+                <button className="browse-btn" onClick={() => s.show('presets')}>
+                  <LayoutGrid />
+                  Presets
+                </button>
+                {s.track.kind === 'synth' && (
+                  <button
+                    type="button"
+                    className="browse-btn open-layers"
+                    aria-label="Layers"
+                    title="Layer two synth sounds"
+                    onClick={() => s.showLayers(true)}
+                  >
+                    <Layers /> <span>Layers</span>
+                  </button>
+                )}
+                <IconButton
+                  label={favorite ? 'Remove from favorites' : 'Add to favorites'}
+                  aria-pressed={favorite}
+                  onClick={() => s.favorite(item.id)}
+                  className={cx('favorite', favorite && 'active')}
+                >
+                  <Heart fill={favorite ? 'currentColor' : 'none'} />
+                </IconButton>
+              </div>
             </div>
-            <button className="browse-btn" onClick={() => s.show('presets')}>
-              <LayoutGrid />
-              Presets
-            </button>
-            <IconButton
-              label={favorite ? 'Remove from favorites' : 'Add to favorites'}
-              aria-pressed={favorite}
-              onClick={() => s.favorite(item.id)}
-              className={cx('favorite', favorite && 'active')}
-            >
-              <Heart fill={favorite ? 'currentColor' : 'none'} />
-            </IconButton>
-          </div>
-        </div>
-        <VisualTools />
+            <VisualTools />
+          </>
+        )}
       </div>
     </div>
   )

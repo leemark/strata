@@ -53,6 +53,20 @@ try {
     'true'
   )
   await tab.keyboard.press('Escape')
+  await click('Layers')
+  await tab.getByLabel('Sound B', { exact: true }).selectOption('cathedral')
+  await click('Preview layers')
+  const blend = tab.getByRole('slider', { name: 'Pad blend', exact: true })
+  await blend.press('End')
+  assert.equal(await blend.inputValue(), '100')
+  await blend.press('ArrowLeft')
+  assert.equal(await blend.inputValue(), '99')
+  await click('Stop layer preview')
+  await click('Edit sound B')
+  await click('Bypass sound B')
+  assert.ok(await blend.isDisabled())
+  await click('Enable sound B')
+  assert.equal(await blend.inputValue(), '99')
   await click('Soundscapes')
   for (const scene of [
     'Morning Forest',

@@ -20,8 +20,8 @@ function Spectrum({ name }: { name: Texture }) {
   )
 }
 export function TexturePanel() {
-  const patch = s.track.patch
-  const initial = s.current.patch
+  const patch = s.tone
+  const initial = s.initialTone
   return (
     <Popup
       label="Oscillator texture"

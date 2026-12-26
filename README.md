@@ -4,7 +4,7 @@
 
 ![Strata with the Solar Drift patch, full synthesizer controls and keyboard](screenshots/strata.png)
 
-[Play a pad sound](#play-a-pad-sound) · [Record a loop](#record-a-loop) · [Mixer effects](#mixer-effects) · [Connect a MIDI controller](#connect-a-midi-controller) · [Hardware mappings](MIDI.md#controller-reference) · [Run locally](#run-locally)
+[Play a pad sound](#play-a-pad-sound) · [Layer two pads](#layer-two-pads) · [Record a loop](#record-a-loop) · [Mixer effects](#mixer-effects) · [Connect a MIDI controller](#connect-a-midi-controller) · [Hardware mappings](MIDI.md#controller-reference) · [Run locally](#run-locally)
 
 <details>
 <summary>See the soundscape mixer</summary>
@@ -70,6 +70,19 @@ On **Synth**, open **Oscillator** to choose one of eight harmonic textures. **Bl
 </details>
 
 On **Pads**, choose **Chords** and hold a pad for a few seconds. The 16 new sounds are adjacent in slots 017–032, so the preset arrows on Push 2 or Launchpad step through the bank. To play from a computer keyboard, hold **A + D + G**. You can assign the three texture knobs with **MIDI Learn**.
+
+## Layer two pads
+
+[Open Layers](https://leemark.github.io/strata/#layers) or press **Layers** next to Presets in Synth or Pads. Select **Velvet Tape + Cathedral** for a warm pad with a choir behind it. To keep the current sound on A, choose a second pad from the **B** menu instead. The menus include single sounds from your custom library.
+
+![The Strata display with Velvet Tape on A, Cathedral on B and the crossfader at 42 percent](screenshots/layers.png)
+
+1. Press **Preview** or hold a chord. Move the fader left for A or right for B. Double-click it to center the blend. The percentages show fader position. The equal-power curve keeps the middle of the fade full.
+2. On [Push 2](MIDI.md#blend-two-pads-with-push-2), turn **encoder 7** above the display. Use the left and right arrows for A or hold Shift with those arrows for B. **Shift + Layout** adds a second pad or switches it off and on. Close the effects rack to return the encoders to the instrument.
+3. Click the **A** or **B** letter to edit that sound's oscillator, envelope, filter and effects. Open the name beside it to choose a different pad. In the Mixer effects rack, open the channel menu and choose the sound to edit.
+4. Choose **Save pair** to store both sounds and the balance together. Use the power button to hear A alone while keeping your settings. The × button removes B. Choosing a full preset from **Presets** replaces the instrument.
+
+Both sounds play the same notes on one track. Session and the sequencer record one set of notes. They save the current blend with the patch. Moving the fader live does not record automation. A WAV bounce includes the mix and both release tails. Audio clips on that track keep their own level and use A's effects.
 
 ## Record a loop
 
@@ -144,11 +157,14 @@ To prepare a release, run the checks on `main` in a full clone.
 
 ```sh
 npm test
+npm run test:layer-audio
 npm run build:pages
 npm run test:pages
 ```
 
 The last command runs the built site under `/strata/` on an ephemeral localhost port and exercises desktop and touch controls, playback, note recording, simulated Push 2, Launchpad and Launchkey ports, MIDI Learn, device removal, multi-touch pads, clip launching, simulated microphone capture, sample import, project round trips and exports. The effects checks measure timing, stereo placement, decay and bypass in exported WAV files. It uses Chromium at `/usr/bin/chromium` by default. Set `CHROME_PATH` for another installation. Run `npm run test:midi` with the dev server running for just the controller and pad checks. Use `npm run test:session`, `npm run test:effects` or `npm run test:pad-sounds` for targeted checks. With Strata running, `npm run render:pads` verifies each new pad through the WAV exporter and writes a sustained middle C (MIDI 60) for every patch to `test-results/pad-samples/`. Set `APP_URL` to exercise another build. The tests simulate Web MIDI ports, notes and LED messages. Final hardware behavior depends on the controller, firmware and port selection.
+
+`npm run test:layer-audio` checks both endpoints, held chords, note release and audio-clip isolation at 44.1 and 48 kHz. Run `npm run test:layers` against the studio for the layer editor and Push 2 controls.
 
 Commit the source and rebuilt `docs/` files, then run `git push origin main`. To deploy, run `npm run publish:pages`. This manual command checks that the working tree is clean and `main` is up to date. It publishes the committed `docs/` tree as a new commit on `gh-pages` without force-pushing. If the deployed tree is unchanged, it skips the push.
 

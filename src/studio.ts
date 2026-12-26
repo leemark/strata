@@ -24,6 +24,8 @@ import {
   uid,
 } from './model.ts'
 import type { Layer, Preset, Project, LayerId, SynthPatch, Track } from './model.ts'
+import { adjacentPad, editedTone, makeLayer, pairedPatch, suggestedPad } from './pad-layers.ts'
+import type { Slot, pairs } from './pad-layers.ts'
 import { loadPatches, loadProject, saveProject, STORAGE } from './files.ts'
 import type { PatchLibrary } from './files.ts'
 
@@ -86,6 +88,8 @@ export class Studio {
   library: PatchLibrary = loadPatches()
   dialog: DialogName | null = null
   presetCategory = 'All'
+  layerSetup = false
+  editingB?: string
   confirm?: Confirmation
   toast?: Toast
   dirty = false
@@ -145,7 +149,10 @@ export class Studio {
     return this.p.tracks.find(t => t.id === this.selected) ?? this.p.tracks[0]
   }
   get bank() {
-    return this.track.kind === 'drums' ? factory('drums') : [...factory('synth'), ...this.library.custom]
+    return this.bankFor(this.track)
+  }
+  private bankFor(track: Track) {
+    return track.kind === 'drums' ? factory('drums') : [...factory('synth'), ...this.library.custom]
   }
   get current(): Preset {
     return (
@@ -159,6 +166,20 @@ export class Studio {
   }
   get modified() {
     return !settingsEqual(this.track.patch, this.current.patch)
+  }
+  get tone() {
+    return editedTone(this.track, this.editingB)
+  }
+  get initialTone() {
+    const layer = this.track.patch.layer
+    if (layer?.enabled && this.editingB === this.selected) {
+      const saved = this.current.patch.layer?.b
+      return (
+        (saved?.id === layer.b.id ? saved.patch : this.bank.find(p => p.id === layer.b.id)?.patch) ??
+        layer.b.patch
+      )
+    }
+    return this.current.patch
   }
   get canUndo() {
     return this.past.length > 0
@@ -203,7 +224,7 @@ export class Studio {
     this.emit()
   }
   show(dialog: DialogName | null, presetCategory = 'All') {
-    if (dialog !== 'presets') this.engine.stopPresetPreview()
+    if (dialog !== 'presets' || this.engine.previewingLayers) this.engine.stopPresetPreview()
     this.presetCategory = presetCategory
     if (dialog !== 'export') this.launcher.exportRow = undefined
     if (dialog !== 'midi') this.midi.resetCheck()
@@ -238,7 +259,7 @@ export class Studio {
             : 'patch' in channel
               ? p.tracks.find(t => t.id === id)
               : p.layers.find(l => l.id === id)
-        if (strip) setEffects(strip, values)
+        if (strip) setEffects(strip, values, this.editingB)
       },
       group ? 'effects-' + id + '-' + group : undefined
     )
@@ -248,6 +269,10 @@ export class Studio {
       this.replace({ data: produce(this.p, initializeClips), selected: this.selected })
   }
   switchTo(view: View) {
+    if (view !== this.view) {
+      this.layerSetup = false
+      if (this.engine.previewingLayers) this.engine.stopPresetPreview()
+    }
     if (view === 'Session') this.prepareSession()
     if (view !== 'Session' && view !== 'Mixer') this.fxId = undefined
     if (view !== this.view && !(this.launcher.clipSurface && (view === 'Session' || view === 'Mixer')))
@@ -267,6 +292,8 @@ export class Studio {
     this.selected = this.p.tracks.some(t => t.id === entry.selected)
       ? entry.selected
       : this.p.tracks[0].id
+    if (!this.p.tracks.some(t => t.id === this.editingB && t.patch.layer?.enabled))
+      this.editingB = undefined
     this.engine.setProject(this.p)
     if (this.fxId !== undefined && !this.fxChannel) this.fxId = undefined
     if (this.launcher.take?.mic && this.engine.rawStep() < this.launcher.take.start)
@@ -349,6 +376,8 @@ export class Studio {
     this.engine.stop()
     this.p = p
     this.selected = p.tracks[0].id
+    this.layerSetup = false
+    this.editingB = undefined
     this.future = []
     this.past = []
     this.group = undefined
@@ -372,7 +401,7 @@ export class Studio {
     )
   }
   patch(values: Partial<SynthPatch>, group?: string) {
-    this.trackEdit(t => Object.assign(t.patch, values), group)
+    this.trackEdit(t => Object.assign(editedTone(t, this.editingB), values), group)
   }
   toggleLayer(id: LayerId) {
     const layer = this.p.layers.find(l => l.id === id)
@@ -391,6 +420,8 @@ export class Studio {
   }
   select(id: string) {
     if (this.selected === id) return
+    this.layerSetup = false
+    if (this.engine.previewingLayers) this.engine.stopPresetPreview()
     this.midi.changeTrack(this.selected)
     if (this.fxId === this.selected) this.fxId = id
     this.selected = id
@@ -443,14 +474,80 @@ export class Studio {
     this.notify('Removed ' + name, 'Undo', () => this.undo())
   }
   choosePreset(preset: Preset) {
+    this.layerSetup = false
+    this.editingB = undefined
     this.trackEdit(t => {
       t.patch = { ...preset.patch }
       t.preset = preset.id
     })
   }
-  navigatePreset(delta: number, track = this.track) {
-    const bank =
-      track.kind === 'drums' ? factory('drums') : [...factory('synth'), ...this.library.custom]
+  showLayers(open: boolean) {
+    this.layerSetup = open
+    this.emit()
+  }
+  focusSound(slot: Slot, track = this.track) {
+    this.editingB = slot === 'b' && track.patch.layer?.enabled ? track.id : undefined
+    this.finishEdit()
+    this.emit()
+  }
+  usePair(pair: (typeof pairs)[number]) {
+    const preset = { ...pair.a, patch: pairedPatch(pair) }
+    this.layerSetup = false
+    if (this.track.kind === 'drums') return this.addTrack('synth', preset)
+    this.choosePreset(preset)
+  }
+  setSound(slot: Slot, preset: Preset, track = this.track) {
+    if (track.kind !== 'synth' || preset.patch.layer || preset.category === 'Drums') return
+    const primary = track.patch.layer?.a ??
+      this.bankFor(track).find(x => x.id === track.preset) ?? { id: track.preset, name: 'Custom patch' }
+    if (track.id === this.selected) this.layerSetup = slot === 'a' && !track.patch.layer
+    this.trackEdit(
+      t => {
+        const layer = t.patch.layer
+        if (slot === 'b') {
+          t.patch.layer = makeLayer(primary, preset, layer?.mix)
+        } else {
+          t.preset = preset.id
+          t.patch = { ...preset.patch }
+          if (layer) {
+            layer.a = { id: preset.id, name: preset.name }
+            t.patch.layer = layer
+          }
+        }
+      },
+      undefined,
+      track.id
+    )
+  }
+  togglePadLayer(track = this.track) {
+    if (track.kind !== 'synth') return
+    if (!track.patch.layer) return this.setSound('b', suggestedPad(track.preset), track)
+    this.trackEdit(
+      t => {
+        if (t.patch.layer) t.patch.layer.enabled = !t.patch.layer.enabled
+      },
+      undefined,
+      track.id
+    )
+  }
+  removePadLayer() {
+    this.layerSetup = false
+    this.trackEdit(t => {
+      if (!t.patch.layer) return
+      t.preset = t.patch.layer.a.id
+      delete t.patch.layer
+    })
+    this.notify('Removed sound B', 'Undo', () => this.undo())
+  }
+  navigatePreset(delta: number, track = this.track, slot: Slot = 'a') {
+    const layer = track.patch.layer
+    if (layer) {
+      const other = slot === 'a' ? layer.b : layer.a
+      this.setSound(slot, adjacentPad(layer[slot].id, other.id, delta), track)
+      return
+    }
+    if (slot === 'b') return
+    const bank = this.bankFor(track)
     const index = bank.findIndex(p => p.id === track.preset)
     const chosen = bank[modulo(index + delta, bank.length)]
     this.trackEdit(

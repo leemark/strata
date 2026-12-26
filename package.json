@@ -16,6 +16,8 @@
     "test:session": "node test/session.mjs && node test/session-input.mjs",
     "test:effects": "node test/effects.mjs",
     "test:pad-sounds": "node test/pad-sounds.mjs",
+    "test:layers": "node test/layers.mjs",
+    "test:layer-audio": "node --experimental-strip-types test/layer-audio.mjs",
     "render:pads": "node --experimental-strip-types test/render-pads.mjs",
     "test:samples": "node test/samples.mjs",
     "test:exports": "node test/export-check.mjs",

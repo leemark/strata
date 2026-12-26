@@ -20,6 +20,7 @@ import './ui/pads.css'
 import './ui/midi.css'
 import './ui/session.css'
 import './ui/effects.css'
+import './ui/pad-layers.css'
 
 function App() {
   const s = useStudio()
@@ -55,13 +56,15 @@ function App() {
 void measureFeedbackLatency()
 const openDirectView = () => {
   const route = location.hash.toLowerCase()
-  if (route === '#pad-sounds' && !studio.launcher.busy) {
+  if ((route === '#pad-sounds' || route === '#layers') && !studio.launcher.busy) {
+    if (studio.dialog) studio.show(null)
     studio.switchTo('Synth')
     if (studio.track.kind === 'drums') {
       const synth = studio.p.tracks.find(t => t.kind === 'synth')
       if (synth) studio.select(synth.id)
     }
-    studio.show('presets', 'Pad')
+    studio.showLayers(route === '#layers' && !studio.track.patch.layer)
+    if (route === '#pad-sounds') studio.show('presets', 'Pad')
   }
   if (route === '#session') studio.switchTo('Session')
   if (route === '#mixer' || route === '#effects') {

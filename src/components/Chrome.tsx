@@ -534,13 +534,15 @@ export function Footer() {
         ? e.session.enabled
           ? 'Session'
           : 'Playing'
-        : e.preview
-          ? 'Auditioning layers'
-          : e.waiting
-            ? 'Loading sounds'
-            : e.ctx?.state === 'suspended'
-              ? 'Audio suspended'
-              : 'Ready'
+        : e.previewingLayers
+          ? 'Previewing pads'
+          : e.preview
+            ? 'Auditioning layers'
+            : e.waiting
+              ? 'Loading sounds'
+              : e.ctx?.state === 'suspended'
+                ? 'Audio suspended'
+                : 'Ready'
   return (
     <footer className="footer">
       <div className="audio-status">

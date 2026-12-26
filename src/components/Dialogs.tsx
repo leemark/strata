@@ -281,7 +281,16 @@ function PresetDialog() {
   const options = all.filter(p => {
     if (filter !== 'All' && p.category !== filter && !(filter === 'Favorites' && favorite(p)))
       return false
-    const text = [p.name, p.category, p.description, p.patch.wave, p.patch.texture]
+    const text = [
+      p.name,
+      p.category,
+      p.description,
+      p.patch.wave,
+      p.patch.texture,
+      p.patch.layer?.a.name,
+      p.patch.layer?.b.name,
+      p.patch.layer?.b.patch.texture,
+    ]
       .join(' ')
       .toLowerCase()
     return terms.every(term => text.includes(term))
@@ -358,9 +367,10 @@ function PresetDialog() {
           {options.map(item => {
             const active = !addSynth && s.track.preset === item.id
             const playing = preview === item.id
-            const subtitle = [item.category, item.description ?? item.patch.texture]
-              .filter(Boolean)
-              .join(' · ')
+            const pair = item.patch.layer
+            const subtitle = pair
+              ? pair.a.name + ' + ' + pair.b.name
+              : [item.category, item.description ?? item.patch.texture].filter(Boolean).join(' · ')
             return (
               <div
                 key={item.id}
@@ -931,7 +941,10 @@ export function Dialogs() {
           title="Save preset"
           action="Save preset"
           label="Preset name"
-          initial={(s.current.name + ' copy').slice(0, 32)}
+          initial={(s.track.patch.layer
+            ? s.track.patch.layer.a.name + ' + ' + s.track.patch.layer.b.name
+            : s.current.name + ' copy'
+          ).slice(0, 32)}
           max={32}
           submit={name => s.savePreset(name)}
         />

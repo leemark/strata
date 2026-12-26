@@ -782,7 +782,9 @@ export class MidiHub {
     }
     let target =
       mapping?.target ??
-      (p.defaults && cmd === 176 ? standard(profile, track.kind, n, channel) : undefined)
+      (p.defaults && cmd === 176
+        ? standard(profile, track.kind, n, channel, track, state.pressed.has('cc49'))
+        : undefined)
     if (!mapping && profile === 'push2' && target === 'undo' && state.pressed.has('cc49'))
       target = 'redo'
     if (!mapping && p.defaults && cmd === 176 && s.fxChannel) {

@@ -2,7 +2,8 @@ import { textureValue } from '../textures.ts'
 import type { Texture } from '../textures.ts'
 import { TextureMotion, textureWave } from './texture.ts'
 import { SpaceEffects, RoomBank } from './effects.ts'
-import { audible, clamp, hasSolo, midiHz, stepTime, swayed } from '../model.ts'
+import { layerGains } from '../pad-layers.ts'
+import { audible, clamp, hasSolo, midiHz, stepTime, swayed, toneEqual } from '../model.ts'
 import type { Layer, Note, Project, LayerId, SynthPatch, Track, Wave } from '../model.ts'
 
 type Ctx = BaseAudioContext
@@ -300,14 +301,17 @@ function drumVoice(
   return voice
 }
 
-// One synth or drum strip. Tone shaping, chorus and tempo delay are per strip.
-// Time effects accept both instrument voices and unfiltered audio clips.
-export class Channel {
+// Each sound gets its own filter, modulation, envelopes and effects. Blend
+// the synth input before its sends so echoes can decay and a mic loop on
+// this same track stays at its original level.
+class Instrument {
   ctx: Ctx
   input: BiquadFilterNode
+  private level: GainNode
+  private weight = 1
+  private bpm = 0
   pan: StereoPannerNode
   fader: GainNode
-  monitor?: AnalyserNode
   voices = new Set<Voice>()
   patch: SynthPatch
   kind: Track['kind']
@@ -321,27 +325,26 @@ export class Channel {
   effects: SpaceEffects
   constructor(
     ctx: Ctx,
-    track: Track,
+    kind: Track['kind'],
+    patch: SynthPatch,
     bus: AudioNode,
     rooms: RoomBank,
     noise: AudioBuffer,
-    withMeters: boolean
+    meter?: AnalyserNode
   ) {
     this.ctx = ctx
-    this.kind = track.kind
+    this.kind = kind
     this.noise = noise
-    this.patch = track.patch
+    this.patch = patch
     this.input = ctx.createBiquadFilter()
+    this.level = gain(ctx)
     this.fader = gain(ctx)
     this.pan = ctx.createStereoPanner()
     this.effects = new SpaceEffects(ctx, rooms)
-    this.input.connect(this.effects.input)
+    this.input.connect(this.level).connect(this.effects.input)
     this.effects.output.connect(this.pan)
     this.pan.connect(this.fader).connect(bus)
-    if (withMeters) {
-      this.monitor = analyser(ctx)
-      this.fader.connect(this.monitor)
-    }
+    if (meter) this.fader.connect(meter)
     this.fader.connect(this.effects.roomSend)
 
     this.vibrato = ctx.createOscillator()
@@ -365,13 +368,18 @@ export class Channel {
     this.chorus.start()
   }
 
-  apply(track: Track, bpm: number, solo: boolean, init = false) {
-    const t = this.ctx.currentTime,
-      p = track.patch
+  apply(track: Track, p: SynthPatch, weight: number, bpm: number, solo: boolean, init = false) {
+    const t = this.ctx.currentTime
+    if (init || this.weight !== weight) {
+      this.weight = weight
+      set(this.level.gain, weight, t, init)
+    }
     const old = this.patch
     this.patch = p
     set(this.fader.gain, audible(track, solo) ? track.volume : 0, t, init)
     set(this.pan.pan, track.pan, t, init)
+    if (!init && bpm === this.bpm && (old === p || toneEqual(p, old))) return
+    this.bpm = bpm
     if (this.input.type !== p.filter) this.input.type = p.filter
     set(this.input.frequency, p.cutoff, t, init)
     set(
@@ -451,6 +459,101 @@ export class Channel {
     this.effects.dispose()
     this.fader.disconnect()
     this.depth.disconnect()
+  }
+}
+
+type PlayedNote = { a: Voice; b?: Voice; velocity: number }
+const endOf = (note: PlayedNote) => Math.max(note.a.end, note.b?.end ?? 0)
+
+// A track still exposes one note to the sequencer, held-key list and Session
+// recorder. The two voices can have different polyphony and release times.
+export class Channel {
+  kind: Track['kind']
+  monitor?: AnalyserNode
+  private primary: Instrument
+  private secondary?: Instrument
+  private notes = new Set<PlayedNote>()
+  private amount = 0
+  private live: boolean
+  private instrument: (patch: SynthPatch) => Instrument
+  constructor(
+    ctx: Ctx,
+    track: Track,
+    bus: AudioNode,
+    rooms: RoomBank,
+    noise: AudioBuffer,
+    withMeters: boolean
+  ) {
+    this.kind = track.kind
+    this.live = withMeters || ctx instanceof AudioContext
+    if (withMeters) this.monitor = analyser(ctx)
+    this.instrument = patch => new Instrument(ctx, this.kind, patch, bus, rooms, noise, this.monitor)
+    this.primary = this.instrument(track.patch)
+  }
+  get effects() {
+    return this.primary.effects
+  }
+  apply(track: Track, bpm: number, solo: boolean, init = false) {
+    const layer = this.kind === 'synth' ? track.patch.layer : undefined
+    const [a, b] = layerGains(layer)
+    this.primary.apply(track, track.patch, a, bpm, solo, init)
+    const second = this.secondary
+    if (layer && (layer.enabled || second)) {
+      const part = second ?? this.instrument(layer.b.patch)
+      part.apply(track, layer.b.patch, b, bpm, solo, !second)
+      if (!second) {
+        this.secondary = part
+        part.modulate(this.primary.bend, this.amount)
+        // Adding B to a held chord (including sustain and scheduled notes)
+        // must not require another press or restart A's envelope.
+        for (const note of this.notes) {
+          const start = Math.max(part.ctx.currentTime, note.a.start)
+          if (note.a.end <= start) continue
+          const duration = Number.isFinite(note.a.end) ? note.a.end - start : undefined
+          note.b = part.trigger(note.a.pitch, note.velocity, start, duration)
+        }
+      }
+    } else if (second) {
+      this.secondary = undefined
+      for (const note of this.notes) note.b = undefined
+      second.cancel()
+      window.setTimeout(() => second.dispose(), 75)
+    }
+  }
+  modulate(bend: number, amount: number) {
+    this.amount = amount
+    this.primary.modulate(bend, amount)
+    this.secondary?.modulate(bend, amount)
+  }
+  trigger(pitch: number, velocity: number, time: number, duration?: number): Voice {
+    const a = this.primary.trigger(pitch, velocity, time, duration)
+    const b = this.secondary?.trigger(pitch, velocity, time, duration)
+    if (this.kind === 'drums' || !this.live) return a
+    const note: PlayedNote = { a, b, velocity }
+    const now = this.primary.ctx.currentTime
+    for (const n of this.notes) if (endOf(n) <= now) this.notes.delete(n)
+    this.notes.add(note)
+    return {
+      pitch,
+      start: time,
+      get end() {
+        return endOf(note)
+      },
+      release(at, seconds) {
+        a.release(at, seconds)
+        note.b?.release(at, seconds)
+      },
+    }
+  }
+  cancel() {
+    this.primary.cancel()
+    this.secondary?.cancel()
+    this.notes.clear()
+  }
+  dispose() {
+    this.primary.dispose()
+    this.secondary?.dispose()
+    this.notes.clear()
   }
 }
 

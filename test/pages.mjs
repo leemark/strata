@@ -44,6 +44,7 @@ try {
     'controllers',
     'pad-play',
     'pad-sounds',
+    'layers',
     'session',
     'session-input',
     'effects',

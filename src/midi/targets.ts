@@ -1,4 +1,5 @@
 import { textureParams, textureValue } from '../textures.ts'
+import { editedTone, padBlend } from '../pad-layers.ts'
 import type { TextureControl } from '../textures.ts'
 import { controlChange, effectControls, fxControls, resolveEffects, settingsFor } from '../effects.ts'
 import type { FxControl } from '../effects.ts'
@@ -40,6 +41,9 @@ const switches = {
   rackStereo: 'Ping-pong echo',
   previous: 'Previous preset',
   next: 'Next preset',
+  nextPadB: 'Next pad B',
+  previousPadB: 'Previous pad B',
+  padLayer: 'Toggle pad layer',
   trackLeft: 'Previous track',
   trackRight: 'Next track',
   octaveUp: 'Octave up',
@@ -52,6 +56,7 @@ const switches = {
   tap: 'Tap tempo',
 }
 const continuous = {
+  padBlend: padBlend.label,
   master: 'Master volume',
   volume: 'Track volume',
   pan: 'Track pan',
@@ -72,7 +77,7 @@ export type Target =
   PatchKey | TextureControl | Action | keyof typeof continuous | StripTarget | RackTarget | MixTarget
 export function rackEncoder(s: Studio, index: number): RackTarget {
   const channel = s.fxChannel ?? s.track
-  const time = resolveEffects(settingsFor(channel)).sync ? 'division' : 'milliseconds'
+  const time = resolveEffects(settingsFor(channel, s.editingB)).sync ? 'division' : 'milliseconds'
   const keys: FxControl[] = [
     'delay',
     time,
@@ -90,6 +95,10 @@ type StripTarget = `${StripId}-${Level}`
 export const macros: Record<Track['kind'], Target[]> = {
   synth: ['cutoff', 'resonance', 'attack', 'release', 'reverb', 'delay', 'chorus', 'volume'],
   drums: ['cutoff', 'resonance', 'tune', 'pan', 'reverb', 'delay', 'chorus', 'volume'],
+}
+export function performanceControls(track: Track): Target[] {
+  const defaults = macros[track.kind]
+  return track.patch.layer?.enabled ? defaults.map(t => (t === 'chorus' ? 'padBlend' : t)) : defaults
 }
 const pushButtons: Record<number, Target> = {
   3: 'tap',
@@ -163,14 +172,24 @@ export function standard(
   profile: Profile,
   kind: Track['kind'],
   cc: number,
-  ch: number
+  ch: number,
+  track?: Track,
+  shifted = false
 ): Target | undefined {
-  if (profile === 'push2') return cc >= 71 && cc <= 78 ? macros[kind][cc - 71] : pushButtons[cc]
+  if (profile === 'push2') {
+    if (shifted && kind === 'synth') {
+      if (cc === 31) return 'padLayer'
+      if (track?.patch.layer && (cc === 44 || cc === 45)) return cc === 44 ? 'previousPadB' : 'nextPadB'
+    }
+    if (cc >= 71 && cc <= 78)
+      return (track && !shifted ? performanceControls(track) : macros[kind])[cc - 71]
+    return pushButtons[cc]
+  }
   if (profile === 'classic') return classicButtons[cc]
   if (profile === 'launchpad' || profile === 'rack') return mk2Buttons[cc]
   if (profile === 'launchkey') {
     if (cc === 7) return 'master'
-    if (cc >= 21 && cc <= 28) return macros[kind][cc - 21]
+    if (cc >= 21 && cc <= 28) return (track ? performanceControls(track) : macros[kind])[cc - 21]
     if (cc >= 41 && cc <= 48) return ('track' + (cc - 40) + '-volume') as Target
     if (launchkeyButtons[cc]) return launchkeyButtons[cc]
     // Standalone MK3 transport buttons share cutoff CC numbers on channel 16.
@@ -251,11 +270,28 @@ type Value = {
 export function targetValue(s: Studio, t: Target, track: Track): Value | undefined {
   const group = 'midi-' + t
   if (isAction(t)) return
+  if (t === 'padBlend') {
+    if (track.kind !== 'synth' || !track.patch.layer?.enabled) return
+    return {
+      info: padBlend,
+      value: track.patch.layer.mix,
+      format: padBlend.format,
+      write: n =>
+        s.trackEdit(
+          sound => {
+            if (sound.patch.layer?.enabled) sound.patch.layer.mix = n
+          },
+          group,
+          track.id
+        ),
+    }
+  }
+  const tone = editedTone(track, s.editingB)
   if (t === 'delay' || t === 'reverb') {
     const spec = fxControls[t]
     return {
       info: spec,
-      value: track.patch[t],
+      value: tone[t],
       format: spec.format,
       write: n => s.effects(track, controlChange(t, n), group),
     }
@@ -267,7 +303,7 @@ export function targetValue(s: Studio, t: Target, track: Track): Value | undefin
     if (!strip) return
     const key = field as FxControl
     const spec = fxControls[key],
-      value = resolveEffects(settingsFor(strip))[key]
+      value = resolveEffects(settingsFor(strip, s.editingB))[key]
     return {
       info: spec,
       value,
@@ -276,16 +312,16 @@ export function targetValue(s: Studio, t: Target, track: Track): Value | undefin
     }
   }
   if (Object.hasOwn(textureParams, t)) {
-    if (track.kind !== 'synth' || !track.patch.texture) return
+    if (track.kind !== 'synth' || !tone.texture) return
     const key = t as TextureControl
     return {
       info: textureParams[key],
-      value: textureValue(track.patch, key),
+      value: textureValue(tone, key),
       format: textureParams[key].format,
       write: n =>
         s.trackEdit(
           v => {
-            v.patch[key] = n
+            editedTone(v, s.editingB)[key] = n
           },
           group,
           track.id
@@ -296,12 +332,12 @@ export function targetValue(s: Studio, t: Target, track: Track): Value | undefin
     const key = t as PatchKey
     return {
       info: PARAMS[key],
-      value: track.patch[key],
+      value: tone[key],
       format: PARAMS[key].format,
       write: n =>
         s.trackEdit(
           v => {
-            v.patch[key] = n
+            editedTone(v, s.editingB)[key] = n
           },
           group,
           track.id
@@ -424,7 +460,7 @@ export function switchControl(s: Studio, action: Action, track: Track, input?: s
           rackStereo: 'pingPong',
         } as const
       )[action]
-      const value = resolveEffects(settingsFor(strip))
+      const value = resolveEffects(settingsFor(strip, s.editingB))
       const module = key === 'delayOn' || key === 'reverbOn'
       s.effects(strip, module ? { [key]: !(value.fx && value[key]), fx: true } : { [key]: !value[key] })
       break
@@ -499,11 +535,19 @@ export function switchControl(s: Studio, action: Action, track: Track, input?: s
     case 'fx':
       s.trackEdit(
         t => {
-          t.patch.fx = !t.patch.fx
+          const patch = editedTone(t, s.editingB)
+          patch.fx = !patch.fx
         },
         undefined,
         track.id
       )
+      break
+    case 'padLayer':
+      s.togglePadLayer(track)
+      break
+    case 'previousPadB':
+    case 'nextPadB':
+      s.navigatePreset(action === 'nextPadB' ? 1 : -1, track, 'b')
       break
     case 'previous':
     case 'next':

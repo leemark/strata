@@ -6,7 +6,7 @@ import { DRUMS, noteName, PARAMS, pitchNames } from '../model.ts'
 import type { PatchKey } from '../model.ts'
 import { chordLabel, chordScales, scaleNames } from '../play/layout.ts'
 import type { Cell, GridMode, Scale } from '../play/layout.ts'
-import { macros, targetValue } from '../midi/targets.ts'
+import { performanceControls, targetValue } from '../midi/targets.ts'
 import { cx, IconButton, Knob, Switch, useAnimation } from '../ui/controls.tsx'
 import { Display } from './Display.tsx'
 import { Control } from './Synth.tsx'
@@ -359,7 +359,7 @@ function StepNav() {
 function PadHint() {
   const mode = s.play.mode
   if (mode === 'Steps') return <StepNav />
-  if (mode === 'Chords' && !s.track.patch.poly && s.engine.arp === 'Off')
+  if (mode === 'Chords' && !s.tone.poly && s.engine.arp === 'Off')
     return (
       <p className="pad-hint">
         This patch plays one note at a time.{' '}
@@ -423,7 +423,7 @@ function PadConfig() {
 }
 function MacroControls() {
   const track = s.track
-  const fx = track.patch.fx
+  const fx = s.tone.fx
   return (
     <section className="pad-macros" aria-label="Performance controls">
       <div className="macro-head">
@@ -440,19 +440,21 @@ function MacroControls() {
         </button>
       </div>
       <div className="macro-grid">
-        {macros[track.kind].map(target => {
+        {performanceControls(track).map(target => {
           if (Object.hasOwn(PARAMS, target)) return <Control key={target} name={target as PatchKey} />
           const control = targetValue(s, target, track)!
           return (
             <Knob
               key={target}
               midiTarget={target}
-              label={target === 'volume' ? 'Volume' : 'Pan'}
               {...control.info}
+              label={target === 'padBlend' ? 'Layer blend' : target === 'volume' ? 'Volume' : 'Pan'}
+              caption={target === 'padBlend' ? 'A / B' : undefined}
+              units={target === 'padBlend' ? '% B' : undefined}
               change={control.write}
-              format={control.format}
+              format={target === 'padBlend' ? n => 100 - n + ' / ' + n : control.format}
               value={control.value}
-              initial={target === 'volume' ? 0.78 : 0}
+              initial={target === 'volume' ? 0.78 : target === 'padBlend' ? 50 : 0}
               bipolar={target === 'pan'}
             />
           )

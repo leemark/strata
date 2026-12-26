@@ -50,7 +50,7 @@ export function EffectsButton() {
 }
 
 export function StripFxButton({ channel }: { channel: EffectChannel }) {
-  const fx = resolveEffects(settingsFor(channel))
+  const fx = resolveEffects(settingsFor(channel, s.editingB))
   const on = fx.fx && ((fx.delayOn && fx.delay > 0) || (fx.reverbOn && fx.reverb > 0) || fx.chorus > 0)
   const open = s.fxId === idFor(channel)
   return (
@@ -68,7 +68,7 @@ export function StripFxButton({ channel }: { channel: EffectChannel }) {
   )
 }
 export function SendKnob({ channel, kind }: { channel: EffectChannel; kind: 'delay' | 'reverb' }) {
-  const fx = resolveEffects(settingsFor(channel))
+  const fx = resolveEffects(settingsFor(channel, s.editingB))
   const enabled = fx.fx && (kind === 'delay' ? fx.delayOn : fx.reverbOn)
   const name = labelFor(channel)
   return (
@@ -226,7 +226,9 @@ export function EffectsRack() {
   const channel = s.fxChannel
   const [page, setPage] = useState<'delay' | 'reverb'>('delay')
   if (!channel) return null
-  const fx = resolveEffects(settingsFor(channel))
+  const pair = 'patch' in channel && channel.patch.layer?.enabled ? channel.patch.layer : undefined
+  const side = s.editingB === channel.id ? 'b' : 'a'
+  const fx = resolveEffects(settingsFor(channel, s.editingB))
   const chosen = Object.keys(effectPresets).find(name => {
     const preset = fxPreset(name)
     return (Object.keys(preset) as (keyof Effects)[]).every(
@@ -244,26 +246,49 @@ export function EffectsRack() {
           trigger={
             <>
               <i className="track-dot" style={{ background: tint(channel) }} />
-              <strong>{labelFor(channel)}</strong>
+              <strong>
+                {pair ? side.toUpperCase() + ' · ' : ''}
+                {labelFor(channel)}
+              </strong>
               <ChevronDown size={14} />
             </>
           }
         >
-          {close =>
-            all.map(c => (
-              <MenuItem
-                key={idFor(c) ?? 'master'}
-                active={c === channel}
-                onClick={() => {
-                  close()
-                  s.inspectFx(idFor(c))
-                }}
-              >
-                <i className="track-dot" style={{ background: tint(c) }} />
-                {labelFor(c)}
-              </MenuItem>
-            ))
-          }
+          {close => (
+            <>
+              {pair && 'patch' in channel && (
+                <>
+                  <p className="menu-label">Edit sound</p>
+                  {(['a', 'b'] as const).map(slot => (
+                    <MenuItem
+                      key={slot}
+                      active={side === slot}
+                      onClick={() => {
+                        close()
+                        s.focusSound(slot, channel)
+                      }}
+                    >
+                      {slot.toUpperCase()} · {pair[slot].name}
+                    </MenuItem>
+                  ))}
+                  <p className="menu-label">Channels</p>
+                </>
+              )}
+              {all.map(c => (
+                <MenuItem
+                  key={idFor(c) ?? 'master'}
+                  active={c === channel}
+                  onClick={() => {
+                    close()
+                    s.inspectFx(idFor(c))
+                  }}
+                >
+                  <i className="track-dot" style={{ background: tint(c) }} />
+                  {labelFor(c)}
+                </MenuItem>
+              ))}
+            </>
+          )}
         </Popup>
         <Popup
           label="Effect presets"

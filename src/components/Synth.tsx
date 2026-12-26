@@ -41,8 +41,8 @@ function Oscillator() {
         <button
           type="button"
           key={wave}
-          className={cx('physical', s.track.patch.wave === wave && 'enabled')}
-          aria-pressed={s.track.patch.wave === wave}
+          className={cx('physical', s.tone.wave === wave && 'enabled')}
+          aria-pressed={s.tone.wave === wave}
           title={oscillatorName[wave]}
           aria-label={oscillatorName[wave] + ' wave'}
           onClick={() => s.patch({ wave })}
@@ -54,7 +54,7 @@ function Oscillator() {
   )
 }
 export function Control({ name }: { name: PatchKey }) {
-  const p = s.track.patch
+  const p = s.tone
   const info = PARAMS[name]
   const fx = ['delay', 'reverb', 'chorus'].includes(name)
   return (
@@ -63,7 +63,7 @@ export function Control({ name }: { name: PatchKey }) {
       midiTarget={name}
       key={name}
       value={p[name]}
-      initial={(s.current.patch ?? INITIAL_PATCH)[name]}
+      initial={(s.initialTone ?? INITIAL_PATCH)[name]}
       change={v =>
         name === 'delay' || name === 'reverb'
           ? s.effects(s.track, controlChange(name, v), name)
@@ -74,7 +74,7 @@ export function Control({ name }: { name: PatchKey }) {
   )
 }
 function Envelope() {
-  const { attack, decay, sustain, release } = s.track.patch
+  const { attack, decay, sustain, release } = s.tone
   const a = 6 + Math.sqrt(attack) * 10
   const d = a + 7 + Math.sqrt(decay) * 8
   const r = 92 - Math.sqrt(release) * 7
@@ -120,7 +120,7 @@ function randomPatch() {
   })
 }
 function Modules() {
-  const p = s.track.patch
+  const p = s.tone
   const drums = s.track.kind === 'drums'
   return (
     <section className={cx('modules', drums && 'kit-modules')} aria-label="Sound controls">

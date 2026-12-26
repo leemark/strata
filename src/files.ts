@@ -113,7 +113,7 @@ function readEffects(value: unknown): Effects {
     }
   return fx
 }
-function patch(value: unknown): SynthPatch {
+function patch(value: unknown, allowLayer = true): SynthPatch {
   const data = obj(value)
   const { wave, filter } = data
   if (wave !== 'sine' && wave !== 'square' && wave !== 'triangle' && wave !== 'sawtooth')
@@ -134,6 +134,18 @@ function patch(value: unknown): SynthPatch {
     if (data[key] === undefined) continue
     const { min, max } = textureParams[key]
     result[key] = numberIn(data[key], min, max)
+  }
+  if (data.layer !== undefined) {
+    if (!allowLayer) invalid('Layers require two single synth sounds.')
+    const pair = obj(data.layer)
+    const a = obj(pair.a),
+      b = obj(pair.b)
+    result.layer = {
+      a: { id: id(a.id), name: name(a.name, 32) },
+      b: { id: id(b.id), name: name(b.name, 32), patch: patch(b.patch, false) },
+      mix: numberIn(pair.mix, 0, 100, true),
+      enabled: bool(pair.enabled),
+    }
   }
   return result
 }
@@ -210,7 +222,7 @@ export function parseSession(raw: unknown): Project {
       name: name(v.name, 32),
       color: TRACK_COLORS.find(c => c === v.color) ?? TRACK_COLORS[i],
       preset: id(v.preset),
-      patch: patch(v.patch),
+      patch: patch(v.patch, kind === 'synth'),
       notes,
       ...strip(v),
     }

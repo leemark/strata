@@ -5,7 +5,7 @@ import type { Effects } from './effects.ts'
 // project tempo so edits, recording, MIDI files and offline bounces share one grid.
 export type Wave = 'sine' | 'triangle' | 'sawtooth' | 'square'
 export type Filter = 'lowpass' | 'highpass' | 'bandpass'
-export type SynthPatch = Effects &
+export type Tone = Effects &
   TextureSettings & {
     wave: Wave
     tune: number
@@ -19,6 +19,16 @@ export type SynthPatch = Effects &
     release: number
     poly: boolean
   }
+// A stays in the original location. B is a single, self-contained voice
+// patch so sharing a project never requires the sender's preset library.
+export type SoundLabel = { id: string; name: string }
+export type PadLayer = {
+  a: SoundLabel
+  b: SoundLabel & { patch: Tone }
+  mix: number
+  enabled: boolean
+}
+export type SynthPatch = Tone & { layer?: PadLayer }
 export type PatchKey = keyof Pick<
   SynthPatch,
   | 'tune'
@@ -492,8 +502,28 @@ export const KITS: Preset[] = [
 ]
 export const factory = (kind: Track['kind']) => (kind === 'drums' ? KITS : PRESETS)
 export const recipe = (id: string) => [...PRESETS, ...KITS].find(x => x.id === id) ?? PRESETS[0]
-export const settingsEqual = (p: SynthPatch, b: SynthPatch) =>
-  (Object.keys({ ...p, ...b }) as (keyof SynthPatch)[]).every(k => p[k] === b[k])
+export function toneEqual(p: Tone, b: Tone) {
+  return (Object.keys({ ...p, ...b }) as (keyof SynthPatch)[]).every(k => k === 'layer' || p[k] === b[k])
+}
+export function settingsEqual(p: SynthPatch, b: SynthPatch) {
+  const x = p.layer,
+    y = b.layer
+  return (
+    toneEqual(p, b) &&
+    (x === y ||
+      !!(
+        x &&
+        y &&
+        x.mix === y.mix &&
+        x.enabled === y.enabled &&
+        x.a.id === y.a.id &&
+        x.a.name === y.a.name &&
+        x.b.id === y.b.id &&
+        x.b.name === y.b.name &&
+        toneEqual(x.b.patch, y.b.patch)
+      ))
+  )
+}
 export function createTrack(
   index: number,
   kind: Track['kind'] = 'synth',

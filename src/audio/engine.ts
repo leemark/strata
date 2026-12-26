@@ -70,7 +70,7 @@ export class Engine {
   private arpIndex = 0
   private generation = 0
   private previewGeneration = 0
-  private cue?: { id: string; stop: () => void }
+  private cue?: ReturnType<typeof previewPreset> & { id: string; track?: string }
   private timer?: number
   private scheduled = new Map<string, number>()
   private activity = new Map<string, Voice[]>()
@@ -149,6 +149,11 @@ export class Engine {
       }
     }
     this.graph?.update(p)
+    if (this.cue?.track) {
+      const track = p.tracks.find(t => t.id === this.cue?.track)
+      if (!track?.patch.layer) this.stopPresetPreview()
+      else this.cue.update(track, p.bpm)
+    }
     if (
       (this.playing || this.preview) &&
       (needsRefresh ||
@@ -718,20 +723,23 @@ export class Engine {
   get previewingPreset() {
     return this.cue?.id
   }
+  get previewingLayers() {
+    return this.cue?.track
+  }
   stopPresetPreview() {
     if (!this.cue) return
     this.cue.stop()
     this.cue = undefined
     this.hooks.changed()
   }
-  previewPreset(preset: Preset, kind: Track['kind']) {
+  previewPreset(preset: Preset, kind: Track['kind'], track?: string) {
     this.stopPresetPreview()
     if (!this.unlock() || !this.graph) return
-    const stop = previewPreset(this.graph, preset, kind, this.project.bpm, () => {
+    const preview = previewPreset(this.graph, preset, kind, this.project.bpm, () => {
       this.cue = undefined
       this.hooks.changed()
     })
-    this.cue = { id: preset.id, stop }
+    this.cue = { id: preset.id, track, ...preview }
     this.hooks.changed()
   }
   testNote(track: string, pitch: number, vel = 0.7) {

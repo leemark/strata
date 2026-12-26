@@ -34,6 +34,22 @@ Connect the controller by USB, open the studio in desktop Chrome or Edge, and pr
 
 To control the added harmonic layer, open **Synth → Oscillator** on a textured preset. Press **Shift + M**, select **Blend**, **Motion** or **Rate**, then turn a controller knob and choose **Done**. The mapping works on synth tracks with a texture enabled. It takes precedence over the knob’s usual assignment until you remove it under **MIDI → Controls**.
 
+### Blend two pads with Push 2
+
+[Open the layer editor](https://leemark.github.io/strata/#layers) and choose **Velvet Tape + Cathedral**. With Push 2 connected, choose **Pads → Chords** and hold the bottom-left pad. Turn **encoder 7** (second from the right in the row of eight) to move from the warm triangle on A to the choir on B. Watch the two percentages on screen. Both synth voices keep playing through the fade.
+
+| Push 2 control | Result on the assigned synth track |
+| --- | --- |
+| Shift + Layout | Add a suggested B to the current sound, bypass B or restore B at its previous blend |
+| Encoder 7 · CC 77 | Counterclockwise toward A, clockwise toward B. With B off, adjust chorus |
+| Shift + encoder 7 | Change chorus while B is on |
+| Left / Right | Choose another pad for A while keeping B |
+| Shift + Left / Right | Choose another pad for B while keeping A |
+
+Click the **A** or **B** letter to choose which sound to edit with the other synth controls. Track volume stays on encoder 8. **Shift + Device** opens or closes the effects rack. While the rack is open the encoders control its delay and reverb. Learned assignments take priority over defaults. If encoder 7 is already assigned, remove that mapping in **MIDI → Controls** or use **Shift + M** to learn the pad blend fader on another encoder. The Blend control under Oscillator changes a single sound's harmonics.
+
+In Session, turn encoder 7 during clip playback to rebalance the two pads. Recorded clips contain one set of notes. The project saves the current blend value, without a timeline of encoder movements. The Launchkey's seventh performance knob also follows the blend when B is enabled.
+
 ## Session and effects
 
 Open [Session](https://leemark.github.io/strata/#session) or press the controller’s **Session** button. The upper-left pad is the first track’s first slot. Columns are tracks and rows are scenes. Right-edge buttons launch the corresponding row. A filled pad launches or stops one clip. Tap a queued pad again to cancel the launch. Empty slots in a launched row stop those columns.
@@ -76,7 +92,7 @@ With Ableton Live closed, use the **Live** port, usually the first MIDI port. If
 | Control | Strata action |
 | --- | --- |
 | 8×8 pads | Notes 36–99, starting in the bottom-left corner. Encoder touch notes are ignored. |
-| Encoders 1–8 | Cutoff, resonance, attack, release, reverb, delay, chorus and track volume. On a drum track, encoders 3 and 4 control tune and pan. Turn the encoders to move from the existing value. |
+| Encoders 1–8 | Cutoff, resonance, attack, release, reverb, delay, chorus and track volume. [With a second pad](#blend-two-pads-with-push-2), encoder 7 controls the blend and Shift + 7 controls chorus. On a drum track, encoders 3 and 4 control tune and pan. Turn the encoders to move from the existing value. |
 | Tempo, Swing, Master | Project BPM, sixteenth swing and output volume |
 | Note, Layout, Session | Play the instrument, alternate Notes / Chords, or open Session. Shift + Session opens Steps. On drums, Layout alternates Drums / Steps. |
 | Octave and Page arrows | Change pad octave or step page |

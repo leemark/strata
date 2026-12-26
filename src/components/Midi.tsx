@@ -13,7 +13,7 @@ import { studio as s } from '../studio.ts'
 import { MAX_TRACKS, noteName } from '../model.ts'
 import { cx, Dialog, IconButton, Switch, useAnimation } from '../ui/controls.tsx'
 import { detectProfile, gridProfile, instructions, profiles, velocityCurves } from '../midi/profiles.ts'
-import { isAction, isTarget, macros, titleFor } from '../midi/targets.ts'
+import { isAction, isTarget, performanceControls, titleFor } from '../midi/targets.ts'
 import type { DevicePrefs } from '../midi/config.ts'
 import type { Signal } from '../midi/router.ts'
 
@@ -395,7 +395,7 @@ function Controls({ input }: { input: MIDIInput }) {
   const p = hub.device(input.id)!
   const profile = hub.profile(input)
   const track = hub.assignedTrack(input.id, p.channel || 1) ?? s.track
-  const controls = macros[track.kind].map(t => titleFor(t, s))
+  const controls = performanceControls(track).map(t => titleFor(t, s))
   return (
     <>
       <div className="learn-start">
@@ -457,7 +457,9 @@ function Controls({ input }: { input: MIDIInput }) {
             ? (profile === 'push2' ? 'Encoders 1–8' : 'Knobs on CC 21–28') +
               ' control ' +
               controls.join(', ') +
-              '.'
+              (profile === 'push2' && track.kind === 'synth'
+                ? '. Shift + Layout toggles pad layering. With B on, turn encoder 7 to blend, Shift + 7 for chorus and Shift + left or right to change B.'
+                : '.')
             : profile === 'classic' || profile === 'launchpad' || profile === 'rack'
               ? 'Use the up and down arrows for octave and left and right for presets.'
               : 'CC 7 adjusts volume, 10 pan, 71 resonance, 72 release, 73 attack, 74 cutoff, 91 reverb, 93 chorus and 94 delay.'}

@@ -110,10 +110,15 @@ function StripPanel({ item, solo }: { item: Track | Layer; solo: boolean }) {
   const scene = SCENES.find(x => x.id === item.id)
   const color = track?.color ?? scene?.color ?? '#656da6'
   const name = track?.name ?? layer?.sample?.name ?? scene!.name
-  const patch = track
-    ? ([...factory(track.kind), ...s.library.custom].find(x => x.id === track.preset)?.name ??
-      'Custom patch')
-    : 'Soundscape'
+  const pair = track?.patch.layer
+  const patch = pair?.enabled
+    ? s.editingB === track?.id
+      ? 'B · ' + pair.b.name
+      : 'A · ' + pair.a.name
+    : track
+      ? ([...factory(track.kind), ...s.library.custom].find(x => x.id === track.preset)?.name ??
+        'Custom patch')
+      : 'Soundscape'
   function update(values: Partial<Strip>, group?: string) {
     if (track) s.trackEdit(t => Object.assign(t, values), group, item.id)
     else if (layer) s.layerEdit(layer.id, values, group)

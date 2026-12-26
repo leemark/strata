@@ -22,13 +22,21 @@ export function previewPreset(
   const channel = new Channel(ctx, track, output, rooms, graph.noise, false)
   channel.apply(track, bpm, false, true)
   const drums = kind === 'drums'
+  const second = patch.layer?.enabled ? patch.layer.b.patch : undefined
   const chord =
-    !drums && patch.poly && (preset.category === 'Pad' || patch.texture || patch.attack >= 0.1)
+    !drums &&
+    (second?.poly || (patch.poly && (preset.category === 'Pad' || patch.texture || patch.attack >= 0.1)))
   const pitches = drums ? [36] : chord ? [48, 55, 64] : [60]
-  const hold = drums ? 0.2 : chord ? Math.max(2.5, patch.attack + 1.7) : patch.attack + 0.75
+  const hold = drums
+    ? 0.2
+    : patch.layer
+      ? 6
+      : chord
+        ? Math.max(2.5, patch.attack + 1.7)
+        : patch.attack + 0.75
   const start = ctx.currentTime + 0.01
   for (const pitch of pitches) channel.trigger(pitch, chord ? 0.61 : 0.75, start, hold)
-  const tail = drums ? 0.85 : clamp(patch.release * 0.45, 0.65, 2.5)
+  const tail = drums ? 0.85 : clamp(Math.max(patch.release, second?.release ?? 0) * 0.45, 0.65, 2.5)
   output.gain.setTargetAtTime(0, start + hold + tail, 0.085)
 
   function dispose() {
@@ -43,11 +51,16 @@ export function previewPreset(
     },
     (hold + tail + 0.55) * 1000
   )
-  return () => {
-    window.clearTimeout(timer)
-    const t = ctx.currentTime
-    output.gain.cancelScheduledValues(t)
-    output.gain.setTargetAtTime(0, t, 0.007)
-    window.setTimeout(dispose, 65)
+  return {
+    update(sound: Track, tempo: number) {
+      channel.apply({ ...track, patch: sound.patch }, tempo, false)
+    },
+    stop() {
+      window.clearTimeout(timer)
+      const t = ctx.currentTime
+      output.gain.cancelScheduledValues(t)
+      output.gain.setTargetAtTime(0, t, 0.007)
+      window.setTimeout(dispose, 65)
+    },
   }
 }

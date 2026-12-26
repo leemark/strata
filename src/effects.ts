@@ -1,4 +1,5 @@
 import type { ClipSet } from './session/clips.ts'
+import { editedTone } from './pad-layers.ts'
 import { hz, audible, hasSolo } from './model.ts'
 import type { Layer, Project, Track } from './model.ts'
 
@@ -195,14 +196,14 @@ export function fxPreset(name: string): Effects {
   return { ...dry, ...defaults, ...effectPresets[name] }
 }
 export type EffectChannel = Track | Layer | Project
-export const settingsFor = (strip: EffectChannel): Effects =>
-  'patch' in strip ? strip.patch : (strip.effects ?? dry)
-export function setEffects(strip: EffectChannel, changes: Partial<Effects>) {
+export const settingsFor = (strip: EffectChannel, editingB?: string): Effects =>
+  'patch' in strip ? editedTone(strip, editingB) : (strip.effects ?? dry)
+export function setEffects(strip: EffectChannel, changes: Partial<Effects>, editingB?: string) {
   // Preserve a legacy patch's original repeat count when its level is edited.
-  const before = settingsFor(strip)
+  const before = settingsFor(strip, editingB)
   if (changes.delay !== undefined && changes.feedback === undefined && before.feedback === undefined)
     changes = { ...changes, feedback: resolveEffects(before).feedback }
-  if ('patch' in strip) Object.assign(strip.patch, changes)
+  if ('patch' in strip) Object.assign(before, changes)
   else strip.effects = { ...settingsFor(strip), ...changes }
 }
 export function controlChange(key: FxControl, value: number) {
@@ -235,12 +236,18 @@ export function renderMix(p: Project, clips?: ClipSet) {
     t => audible(t, solo) && t.volume > 0 && (clips ? clips.has(t.id) : t.notes.length)
   )
   const layers = p.layers.filter(l => l.enabled && audible(l, solo) && l.volume > 0)
-  const release = tracks.map(t =>
-    clips?.get(t.id)?.clip.audio ? 0 : t.kind === 'drums' ? 2 : t.patch.release
-  )
   const channelTail = Math.max(
     0,
-    ...tracks.map((t, i) => release[i] + effectTail(t.patch, p.bpm)),
+    ...tracks.map(t => {
+      const fx = effectTail(t.patch, p.bpm)
+      if (clips?.get(t.id)?.clip.audio) return fx
+      if (t.kind === 'drums') return 2 + fx
+      const a = t.patch.release + fx
+      const layer = t.patch.layer
+      if (!layer?.enabled || layer.mix === 0) return a
+      const b = layer.b.patch.release + effectTail(layer.b.patch, p.bpm)
+      return layer.mix === 100 ? b : Math.max(a, b)
+    }),
     ...layers.map(l => 2.8 + effectTail(l.effects, p.bpm))
   )
   const tail = Math.min(24, channelTail + effectTail(p.effects, p.bpm))
