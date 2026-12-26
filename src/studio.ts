@@ -1,3 +1,5 @@
+import { MidiHub } from './midi/router.ts'
+import { Performance } from './play/performance.ts'
 import { hasTemporary } from './audio/samples.ts'
 import { produce } from 'immer'
 import { useSyncExternalStore } from 'react'
@@ -21,7 +23,7 @@ import type { Layer, Preset, Project, LayerId, SynthPatch, Track } from './model
 import { loadPatches, loadProject, saveProject, STORAGE } from './files.ts'
 import type { PatchLibrary } from './files.ts'
 
-export type View = 'Synth' | 'Soundscapes' | 'Sequencer' | 'Mixer'
+export type View = 'Synth' | 'Pads' | 'Soundscapes' | 'Sequencer' | 'Mixer'
 export type DialogName =
   | 'sample'
   | 'export'
@@ -68,7 +70,7 @@ function preferences(): Prefs {
     computer: data.computer !== false,
   }
 }
-class Studio {
+export class Studio {
   p: Project
   selected: string
   view: View = 'Synth'
@@ -80,13 +82,9 @@ class Studio {
   toast?: Toast
   dirty = false
   storageIssue = false
-  midi?: MIDIAccess
-  private pedalInputs = new Set<string>()
-  private bendInput?: string
-  private modInput?: string
-  midiEnabled = false
-  midiBusy = false
-  midiStatus = ''
+  midi: MidiHub
+  play: Performance
+  private taps: number[] = []
   private revision = 0
   private subscriptions = new Set<() => void>()
   private past: History[] = []
@@ -106,7 +104,10 @@ class Studio {
     this.p = initial ?? firstLight()
     this.selected = this.p.tracks[0].id
     this.engine = new Engine(this.p)
+    this.play = new Performance(this)
+    this.midi = new MidiHub(this)
     this.engine.hooks = {
+      released: () => this.play.active.clear(),
       changed: this.emit,
       error: m => this.notify(m),
       capture: events => this.capture(events),
@@ -150,8 +151,18 @@ class Studio {
   get canRedo() {
     return this.future.length > 0
   }
-  get midiInputs() {
-    return this.midi ? Array.from(this.midi.inputs.values()) : []
+  tapTempo() {
+    const now = performance.now()
+    if (now - (this.taps.at(-1) ?? 0) > 1750) this.taps = []
+    this.taps.push(now)
+    if (this.taps.length > 6) this.taps.shift()
+    if (this.taps.length > 1) {
+      const tempo = clamp(Math.round((60000 * (this.taps.length - 1)) / (now - this.taps[0])), 40, 240)
+      this.edit(p => {
+        p.bpm = tempo
+      }, 'tempo')
+    }
+    return this.p.bpm
   }
 
   pref(prefs: Partial<Prefs>) {
@@ -177,8 +188,10 @@ class Studio {
     this.emit()
   }
   show(dialog: DialogName | null) {
+    if (dialog !== 'midi') this.midi.resetCheck()
     this.dialog = dialog
-    if (dialog) this.engine.releaseAll()
+    if (dialog && this.midi.learning) this.midi.endLearn()
+    if (dialog && dialog !== 'midi') this.engine.releaseAll()
     this.emit()
   }
   ask(config: Confirmation) {
@@ -186,6 +199,7 @@ class Studio {
     this.show('confirm')
   }
   switchTo(view: View) {
+    if (view !== 'Pads') this.play.leaveSteps()
     this.view = view
     this.emit()
   }
@@ -272,6 +286,8 @@ class Studio {
     this.future = []
     this.past = []
     this.group = undefined
+    this.play.reset()
+    this.midi.silence()
     this.engine.reset(p)
     this.save()
     this.show(null)
@@ -289,6 +305,12 @@ class Studio {
   patch(values: Partial<SynthPatch>, group?: string) {
     this.trackEdit(t => Object.assign(t.patch, values), group)
   }
+  toggleLayer(id: LayerId) {
+    const layer = this.p.layers.find(l => l.id === id)
+    if (!layer) return
+    this.layerEdit(id, { enabled: !layer.enabled, muted: false, solo: false })
+    if (!layer.enabled && !this.engine.playing) this.engine.audition(true)
+  }
   layerEdit(id: LayerId, values: Partial<Layer>, group?: string) {
     this.edit(
       p => {
@@ -300,12 +322,11 @@ class Studio {
   }
   select(id: string) {
     if (this.selected === id) return
-    this.engine.releaseAll()
-    this.engine.wheel(this.selected, 0, 0)
+    this.midi.changeTrack(this.selected)
     this.selected = id
     this.emit()
   }
-  addTrack(kind: Track['kind'], preset?: Preset) {
+  addTrack(kind: Track['kind'], preset?: Preset, focus = true) {
     if (this.p.tracks.length >= MAX_TRACKS) return this.notify('This project has all eight tracks.')
     const t = createTrack(this.p.tracks.length, kind, preset)
     t.color = TRACK_COLORS.find(c => this.p.tracks.every(track => track.color !== c)) ?? t.color
@@ -314,8 +335,10 @@ class Studio {
     while (this.p.tracks.some(tr => tr.name === prefix + ' ' + index)) index++
     t.name = prefix + ' ' + index
     this.edit(p => p.tracks.push(t))
-    this.select(t.id)
-    this.show(null)
+    if (focus) {
+      this.select(t.id)
+      this.show(null)
+    }
     this.notify('Added ' + t.name)
   }
   duplicateTrack() {
@@ -347,10 +370,19 @@ class Studio {
       t.preset = preset.id
     })
   }
-  navigatePreset(delta: number) {
-    const bank = this.bank
-    const index = bank.findIndex(p => p.id === this.track.preset)
-    this.choosePreset(bank[modulo(index + delta, bank.length)])
+  navigatePreset(delta: number, track = this.track) {
+    const bank =
+      track.kind === 'drums' ? factory('drums') : [...factory('synth'), ...this.library.custom]
+    const index = bank.findIndex(p => p.id === track.preset)
+    const chosen = bank[modulo(index + delta, bank.length)]
+    this.trackEdit(
+      t => {
+        t.patch = { ...chosen.patch }
+        t.preset = chosen.id
+      },
+      undefined,
+      track.id
+    )
   }
   private saveLibrary() {
     this.library = { ...this.library }
@@ -417,90 +449,6 @@ class Studio {
         else if (track.notes.length < MAX_NOTES) track.notes.push(event)
       }
     }, 'record')
-  }
-
-  async toggleMidi(on: boolean) {
-    this.midiStatus = ''
-    if (!on) {
-      this.midiEnabled = false
-      if (this.midi) {
-        this.midi.onstatechange = null
-        for (const input of this.midiInputs) input.onmidimessage = null
-      }
-      this.disconnectInput()
-      this.emit()
-      return
-    }
-    if (!navigator.requestMIDIAccess) {
-      this.midiStatus = 'Web MIDI is unavailable here. Try a secure tab in Chrome or Edge.'
-      this.emit()
-      return
-    }
-    this.midiBusy = true
-    this.emit()
-    try {
-      this.engine.unlock()
-      this.midi = await navigator.requestMIDIAccess()
-      this.midiEnabled = true
-      this.midi.onstatechange = this.attachMidi
-      this.attachMidi()
-    } catch {
-      this.midiStatus =
-        'MIDI access was denied or unavailable. Check the site permissions in your browser.'
-    } finally {
-      this.midiBusy = false
-      this.emit()
-    }
-  }
-  private disconnectInput(id?: string) {
-    this.engine.releaseMidi(id)
-    if (id === undefined) this.pedalInputs.clear()
-    else this.pedalInputs.delete(id)
-    this.engine.setHold(this.pedalInputs.size > 0, true)
-    const resetBend = this.bendInput !== undefined && (id === undefined || this.bendInput === id)
-    const resetMod = this.modInput !== undefined && (id === undefined || this.modInput === id)
-    if (resetBend) this.bendInput = undefined
-    if (resetMod) this.modInput = undefined
-    if (resetBend || resetMod)
-      this.engine.wheel(
-        this.selected,
-        resetBend ? 0 : this.engine.bend,
-        resetMod ? 0 : this.engine.modulation
-      )
-  }
-  private attachMidi = (event?: MIDIConnectionEvent) => {
-    const port = event?.port
-    if (port?.type === 'input' && port.state === 'disconnected') {
-      ;(port as MIDIInput).onmidimessage = null
-      this.disconnectInput(port.id)
-    }
-    for (const input of this.midiInputs) input.onmidimessage = this.receiveMidi
-    this.emit()
-  }
-  private receiveMidi = (e: MIDIMessageEvent) => {
-    if (!e.data || !this.midiEnabled) return
-    const [cmd, key, v] = e.data
-    const kind = cmd & 240
-    const controller = (e.target as MIDIInput).id
-    const source = 'midi-' + controller + '-' + (cmd & 15) + '-' + key
-    if (kind === 144 && v > 0) this.engine.noteOn(source, this.track.id, key, v / 127, controller)
-    if (kind === 128 || (kind === 144 && !v)) this.engine.noteOff(source)
-    if (kind === 224) {
-      this.bendInput = controller
-      this.engine.wheel(this.track.id, ((v << 7) + key - 8192) / 8192, this.engine.modulation)
-    }
-    if (kind === 176) {
-      if (key === 64) {
-        if (v >= 64) this.pedalInputs.add(controller)
-        else this.pedalInputs.delete(controller)
-        this.engine.setHold(this.pedalInputs.size > 0, true)
-      }
-      if (key === 1) {
-        this.modInput = controller
-        this.engine.wheel(this.track.id, this.engine.bend, v / 127)
-      }
-      if (key === 123 || key === 120) this.engine.releaseMidi(controller)
-    }
   }
 }
 

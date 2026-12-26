@@ -114,8 +114,8 @@ export const TRACK_COLORS = [
 export const MAX_TRACKS = TRACK_COLORS.length
 export const MAX_BARS = 32
 export const MAX_NOTES = 4096
-export const MIN_PITCH = 24
-export const MAX_PITCH = 108
+export const MIN_PITCH = 0
+export const MAX_PITCH = 127
 export const uid = () =>
   crypto.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now().toString(36)
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(v, lo))

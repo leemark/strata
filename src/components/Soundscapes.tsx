@@ -1,3 +1,4 @@
+import { mixerTarget } from '../midi/targets.ts'
 import { useState, useRef } from 'react'
 import { SampleEditor, SampleWave } from './SampleEditor.tsx'
 import type { SampleTarget } from './SampleEditor.tsx'
@@ -60,6 +61,7 @@ function LayerControls({ layer, close }: { layer: Layer; close: () => void }) {
       </label>
       <Range
         label={name + ' pan'}
+        midiTarget={mixerTarget(s, id, 'pan')}
         min={-1}
         max={1}
         step={0.01}
@@ -106,15 +108,12 @@ function LayerCard({ layer, edit }: { layer: Layer; edit: () => void }) {
   const { id, enabled, volume, muted } = layer
   const name = layer.sample?.name ?? SCENES.find(l => l.id === id)!.name
   const loading = s.engine.loading.has(id)
-  function toggle() {
-    s.layerEdit(id, { enabled: !enabled, muted: false, solo: false })
-    if (!enabled && !s.engine.playing) s.engine.audition(true)
-  }
   return (
     <article className={cx('layer-card', enabled && 'enabled', muted && 'muted')}>
       <button
         className="scene-art"
-        onClick={toggle}
+        data-midi-learn={mixerTarget(s, id, 'toggle')}
+        onClick={() => s.toggleLayer(id)}
         aria-label={(enabled ? 'Disable ' : 'Enable ') + name}
         aria-pressed={enabled}
       >
@@ -142,6 +141,7 @@ function LayerCard({ layer, edit }: { layer: Layer; edit: () => void }) {
       <div className="layer-mix">
         <IconButton
           label={(muted ? 'Unmute ' : 'Mute ') + name}
+          data-midi-learn={mixerTarget(s, id, 'mute')}
           className={cx('compact', muted && 'muted-icon')}
           onClick={() => s.layerEdit(id, { muted: !muted })}
         >
@@ -149,6 +149,7 @@ function LayerCard({ layer, edit }: { layer: Layer; edit: () => void }) {
         </IconButton>
         <Range
           label={name + ' volume'}
+          midiTarget={mixerTarget(s, id, 'volume')}
           min={0}
           max={1.25}
           step={0.01}

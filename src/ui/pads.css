@@ -1,0 +1,887 @@
+.pads {
+  --pad-gap: clamp(16px, min(1.9vw, 2.6vh), 29px);
+  --pad-tiny: clamp(9px, min(1.2vw, 1.7vh), 19px);
+  --dial-size: clamp(53px, min(6.5vw, 9vh), 90px);
+  display: grid;
+  grid-template-columns: minmax(0, 1.17fr) minmax(0, 1fr);
+  padding: var(--pad-gap);
+  gap: calc(2 * var(--pad-gap));
+  user-select: none;
+  -webkit-user-select: none;
+}
+.pad-main,
+.pad-side {
+  display: grid;
+  min-width: 0;
+  gap: var(--pad-tiny);
+}
+.pad-main {
+  grid-template-rows: auto minmax(330px, 1fr) auto;
+  position: relative;
+}
+.pad-side {
+  grid-template-rows: minmax(140px, 1fr) auto auto;
+  gap: var(--pad-gap);
+}
+.pad-main:after {
+  content: '';
+  position: absolute;
+  right: calc(0px - var(--pad-gap));
+  top: calc(0px - var(--pad-gap));
+  bottom: calc(0px - var(--pad-gap));
+  width: 1px;
+  background: var(--line);
+  box-shadow: 1px 0 0 #fff;
+}
+.pad-top,
+.pad-live,
+.pad-modes,
+.pad-bottom,
+.step-nav,
+.step-nav-buttons,
+.macro-head,
+.play-options {
+  display: flex;
+  align-items: center;
+}
+.pad-top,
+.step-nav,
+.macro-head {
+  justify-content: space-between;
+  gap: 10px;
+}
+.pad-modes {
+  border: 1px solid #cdccc4;
+  border-radius: 9px;
+  padding: 3px;
+  gap: 1px;
+  background: #e6e5de;
+  box-shadow:
+    inset 0 1px 2px #2b251518,
+    0 1px 1px #fff;
+}
+.pad-modes button {
+  padding: 0 clamp(12px, 1.4vw, 22px);
+  height: clamp(30px, 3.9vh, 38px);
+  border: 1px solid transparent;
+  font-size: 13px;
+  letter-spacing: -0.015em;
+  color: #5c5c56;
+  font-weight: 570;
+  border-radius: 6px;
+}
+.pad-modes button:hover {
+  color: var(--ink);
+  background: #fff5;
+}
+.pad-modes button[aria-pressed='true'] {
+  color: #fff;
+  text-shadow: 0 1px 1px #a42d0e46;
+  border-color: #f35118;
+  background: linear-gradient(#ff6b2c, #fa541a);
+  box-shadow:
+    inset 0 1px #ffffff52,
+    0 2px 3px #59280c27;
+}
+.pad-live {
+  min-width: 0;
+  color: var(--ink-2);
+  gap: 7px;
+  font-size: 12px;
+}
+.pad-live svg {
+  color: #807f76;
+  flex: none;
+}
+.pad-live:has(.signal) svg,
+.pad-live .signal {
+  color: var(--accent-ink);
+}
+.pad-shell {
+  --rubber: clamp(6px, min(0.68vw, 1vh), 11px);
+  --lip: clamp(12px, min(1.1vw, 1.85vh), 19px);
+  position: relative;
+  display: flex;
+  padding: var(--lip);
+  min-width: 0;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #353634, #282927 62%, #232422);
+  border: 2px solid #1b1c1a;
+  box-shadow:
+    inset 0 2px 2px #0c0d0b,
+    inset 0 -2px 0 #484943,
+    0 2px 1px #fff,
+    0 -1px 1px #87867d,
+    0 0 0 1px #afaea5;
+  isolation: isolate;
+  touch-action: none;
+}
+.pad-shell::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image: repeating-linear-gradient(-45deg, #0000000c 0 1px, transparent 1px 3px);
+}
+.pad-matrix,
+.row-captions {
+  display: grid;
+  gap: var(--rubber);
+  grid-template-rows: repeat(8, minmax(0, 1fr));
+  min-width: 0;
+}
+.pad-matrix {
+  flex: 1;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+}
+.pad-cell {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  white-space: nowrap;
+  font-size: clamp(12px, min(1.06vw, 1.68vh), 16px);
+  font-weight: 610;
+  letter-spacing: -0.015em;
+  font-family: var(--mono);
+  border-radius: clamp(5px, 0.54vw, 9px);
+  border: 1px solid #bbbcb3;
+  background: linear-gradient(155deg, #efefe8, #d9d9d1 90%);
+  color: #4b4c48;
+  box-shadow:
+    0 0 0 2px #10110f,
+    0 3px 0 1px #10110f,
+    0 5px 5px #0006,
+    inset 0 2px 1px #ffffff8f,
+    inset 0 -4px 2px #73746c38,
+    inset 0 -1px #7b7d72;
+  transition:
+    filter 0.1s,
+    background-color 0.12s;
+}
+.pad-cell:focus-visible {
+  z-index: 2;
+  outline: 2px solid #fbb781;
+  outline-offset: 2px;
+}
+.pad-cell.root,
+.mode-Steps .pad-cell.filled {
+  background: radial-gradient(ellipse 95% 95% at 42% 15%, #ffb16d 0%, #ff8e48 68%, #ff7431 100%);
+  color: #692407;
+  border-color: #ff8846;
+  box-shadow:
+    0 0 0 2px #17130f,
+    0 3px 1px 1px #15120d,
+    0 0 11px #ff550c57,
+    inset 0 2px 1px #ffe1a976,
+    inset 0 -4px 2px #bf370d55,
+    inset 0 -1px #bb4b19;
+}
+@media (hover: hover) {
+  .pad-cell:hover {
+    filter: brightness(1.08);
+  }
+}
+.pad-matrix .pad-cell.playing,
+.pad-matrix .pad-cell:active {
+  color: #6c2e0a;
+  background: radial-gradient(ellipse at 50% 38%, #fff9db, #ffd087 72%, #ffac47);
+  box-shadow:
+    0 0 0 2px #3c210c,
+    0 0 18px 2px #ff852fbf,
+    inset 0 1px 4px #c75e0a47;
+  border-color: #ffde88;
+  transform: translateY(2px);
+  z-index: 1;
+  transition: none;
+}
+.pad-bottom {
+  min-height: 30px;
+  font-size: 12px;
+  font-weight: 480;
+  color: #60615b;
+  line-height: 1.48;
+}
+.pad-hint {
+  text-wrap: pretty;
+}
+.row-captions {
+  margin-right: var(--lip);
+  font-size: 11px;
+  color: #dddcd3;
+  width: 36px;
+}
+.row-captions span,
+.step-caption {
+  display: grid;
+  align-items: center;
+  justify-content: center;
+}
+.mode-Chords .pad-cell {
+  font-size: clamp(10px, 0.92vw, 14px);
+  letter-spacing: -0.04em;
+}
+.mode-Chords .high-bank::after {
+  content: '';
+  width: 4px;
+  height: 4px;
+  position: absolute;
+  top: 11%;
+  right: 10%;
+  border-radius: 99px;
+  background: currentColor;
+  opacity: 0.4;
+}
+.mode-Drums .pad-cell {
+  font:
+    600 clamp(10px, 0.85vw, 13px) Inter,
+    sans-serif;
+  letter-spacing: -0.03em;
+  filter: brightness(calc(0.71 + 0.29 * var(--strength)));
+}
+.mode-Drums .pad-cell.playing {
+  filter: none;
+}
+.drum-short {
+  display: none;
+}
+.mode-Steps .pad-matrix,
+.mode-Steps .row-captions {
+  grid-template-rows: repeat(8, minmax(0, 1fr)) 15px;
+}
+.step-caption {
+  font-size: 11px;
+  color: #cbc9bc;
+}
+.mode-Steps .pad-cell:not(.filled, .playing) {
+  background: linear-gradient(165deg, #5b5c56, #50514b);
+  border-color: #66665f;
+  box-shadow:
+    0 0 0 2px #151613,
+    0 3px 0 1px #151613,
+    inset 0 1px 1px #ffffff40,
+    inset 0 -4px 2px #11120e38;
+}
+.mode-Steps .root:not(.filled, .playing) {
+  background: linear-gradient(165deg, #72736d, #61635d);
+  border-color: #77796e;
+}
+.mode-Steps .step-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #34342f;
+  box-shadow: 0 1px 0 #fff2;
+}
+.mode-Steps .filled .step-dot {
+  background: #fff6e1;
+  box-shadow: 0 0 6px #ffdcc6;
+}
+.mode-Steps .pad-cell.cursor {
+  outline: 2px solid #f6e2ad;
+  outline-offset: 1px;
+  filter: brightness(1.3);
+}
+.step-nav {
+  width: 100%;
+}
+.step-nav-buttons {
+  gap: 10px;
+  font-size: 13px;
+  color: var(--ink);
+}
+.step-nav-buttons .physical {
+  width: 30px;
+  height: 27px;
+  border-radius: 5px;
+}
+.step-nav-buttons .physical svg {
+  width: 15px;
+  height: 15px;
+}
+.pad-side .readout {
+  padding-left: clamp(16px, 1.6vw, 27px);
+  max-width: 84%;
+}
+.pad-side .patch-name {
+  font-size: clamp(26px, min(2.58vw, 4.2vh), 41px);
+  margin: clamp(6px, 1vh, 12px) 0 clamp(10px, 1.75vh, 21px) -1px;
+}
+.pad-side .terrain {
+  left: 5%;
+  width: 103%;
+}
+.pad-side .visual-tools {
+  top: 9px;
+  right: 10px;
+  gap: 2px;
+}
+.pad-side .visual-tools .icon-button {
+  width: 26px;
+  height: 25px;
+}
+.pad-config {
+  display: grid;
+  align-content: center;
+  gap: var(--pad-tiny);
+  color: #444540;
+  font-size: 12.5px;
+  font-weight: 550;
+}
+.pad-pitch {
+  display: grid;
+  align-items: end;
+  grid-template-columns: minmax(70px, 0.65fr) minmax(0, 1.6fr) auto;
+  gap: clamp(14px, 2vw, 32px);
+}
+.pad-pitch > label,
+.pad-octave {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 580;
+}
+.pad-pitch select {
+  width: 100%;
+  height: 33px;
+  min-width: 0;
+  border: 1px solid #c6c5bb;
+  padding: 0 10px;
+  appearance: none;
+  border-radius: 6px;
+  background-color: #f8f7f3;
+  background-image: url("data:image/svg+xml,%3Csvg width='12' height='8' viewBox='0 0 12 8' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%235f605b' stroke-width='1.7' fill='none'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: calc(100% - 11px) center;
+  box-shadow:
+    inset 0 1px 0 white,
+    0 1px 2px #47453610;
+  font-size: 13px;
+  color: var(--ink);
+  cursor: pointer;
+  padding-right: 26px;
+}
+.pad-pitch select:hover {
+  background-color: #fff;
+}
+.pad-octave .step-octave {
+  height: 33px;
+}
+.pad-octave .step-octave .physical {
+  width: 34px;
+  height: 30px;
+}
+.pad-octave .step-octave .mono {
+  min-width: 41px;
+}
+.play-options {
+  gap: clamp(16px, 2vw, 36px);
+  min-height: 24px;
+}
+.play-options .switch-btn,
+.step-nav .switch-btn {
+  font-size: 12.5px;
+}
+.pad-arp-short {
+  display: none;
+}
+.pad-drums {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px 16px;
+  align-items: center;
+  min-height: 88px;
+}
+.pad-drums h3 {
+  grid-column: 1/-1;
+}
+.pad-drums p {
+  font-size: 12.5px;
+  font-weight: 460;
+  color: var(--ink-2);
+  line-height: 1.5;
+}
+.pad-drums .link {
+  font-size: 12px;
+  font-weight: 560;
+}
+.pad-macros {
+  position: relative;
+  padding-top: var(--pad-tiny);
+}
+.pad-macros::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: calc(0px - var(--pad-gap));
+  right: calc(0px - var(--pad-gap));
+  height: 1px;
+  background: var(--line);
+  box-shadow: 0 1px 0 white;
+}
+.macro-head {
+  margin-bottom: calc(var(--pad-tiny) * 0.6);
+}
+.macro-fx {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  background: #f8f7f3;
+  box-shadow: 0 1px 1px #0001;
+  border-radius: 5px;
+  font-size: 11.5px;
+  font-weight: 520;
+  height: 26px;
+  padding: 0 9px;
+  gap: 6px;
+  color: var(--ink-2);
+}
+.macro-fx.on svg {
+  color: var(--accent);
+}
+.macro-fx:hover {
+  background: white;
+}
+.macro-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  row-gap: var(--pad-tiny);
+}
+@media (min-width: 1150px) {
+  .pad-live {
+    padding-right: 4px;
+  }
+}
+@media (max-width: 1270px) {
+  .drum-long {
+    display: none;
+  }
+  .drum-short {
+    display: block;
+  }
+  .pad-modes button {
+    padding: 0 14px;
+  }
+}
+@media (max-height: 780px) and (min-width: 821px) {
+  .pads {
+    --pad-gap: 16px;
+    --pad-tiny: 9px;
+    --dial-size: clamp(50px, min(6vw, 8.35vh), 65px);
+  }
+  .pad-side {
+    grid-template-rows: minmax(128px, 1fr) auto auto;
+  }
+  .pad-side .patch-name {
+    margin: 5px 0 9px;
+    font-size: 27px;
+  }
+  .pad-side .readout {
+    padding-left: 16px;
+  }
+  .pad-config {
+    gap: 9px;
+  }
+  .pad-pitch > label,
+  .pad-octave {
+    gap: 4px;
+  }
+  .pads .knob-label {
+    margin-top: 0;
+  }
+  .pads .knob-value {
+    margin-top: 1px;
+  }
+  .pad-shell {
+    --rubber: 6px;
+  }
+  .pad-side .stepper,
+  .pad-side .browse-btn,
+  .pad-side .patch-controls .icon-button {
+    height: 29px;
+  }
+}
+@media (max-width: 1020px) {
+  .pads {
+    --pad-gap: 15px;
+    --pad-tiny: 12px;
+    grid-template-columns: minmax(0, 1.14fr) minmax(0, 1fr);
+  }
+  .pad-pitch {
+    grid-template-columns: 62px minmax(0, 1fr) auto;
+    gap: 11px;
+  }
+  .pad-pitch select {
+    font-size: 12px;
+    padding-left: 7px;
+    padding-right: 19px;
+    background-position: calc(100% - 6px) center;
+    background-size: 10px;
+  }
+  .pad-octave .step-octave .physical {
+    width: 29px;
+  }
+  .pad-octave .step-octave .mono {
+    min-width: 30px;
+  }
+  .pad-modes button {
+    padding: 0 10px;
+    font-size: 12px;
+  }
+  .pad-live {
+    font-size: 11px;
+  }
+  .pad-arp-label {
+    display: none;
+  }
+  .pad-arp-short {
+    display: inline;
+  }
+  .play-options {
+    gap: 13px;
+    justify-content: space-between;
+  }
+  .play-options .switch-btn {
+    font-size: 12px;
+    gap: 6px;
+  }
+  .row-captions {
+    font-size: 10px;
+    width: 31px;
+    margin-right: 9px;
+  }
+  .pad-shell {
+    --lip: 10px;
+    --rubber: 6px;
+  }
+  .pad-side .knob-label {
+    font-size: 11px;
+  }
+  .pad-drums {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 900px) {
+  .pad-live {
+    display: none;
+  }
+  .pad-modes {
+    width: 100%;
+  }
+  .pad-modes button {
+    flex: 1;
+  }
+}
+@media (max-width: 820px) {
+  .pads {
+    display: flex;
+    flex-direction: column;
+    --dial-size: clamp(52px, 10vw, 76px);
+    gap: calc(var(--pad-gap) * 1.25);
+  }
+  .pad-main {
+    grid-template-rows: auto auto auto;
+    gap: 12px;
+  }
+  .pad-main:after {
+    display: none;
+  }
+  .pad-shell {
+    aspect-ratio: 1.22;
+    width: 100%;
+    --lip: 13px;
+    --rubber: 8px;
+  }
+  .pad-side {
+    grid-template-rows: auto auto auto;
+    gap: var(--pad-gap);
+  }
+  .pad-side .display-shell {
+    min-height: 146px;
+    order: 2;
+    width: 100%;
+  }
+  .pad-side .pad-config {
+    order: 1;
+  }
+  .pad-side .pad-macros {
+    order: 3;
+  }
+  .pad-pitch {
+    grid-template-columns: minmax(65px, 0.7fr) minmax(0, 1.5fr) auto;
+    gap: 16px;
+  }
+  .pad-bottom {
+    min-height: 21px;
+  }
+  .play-options {
+    justify-content: flex-start;
+    gap: 28px;
+  }
+  .pad-arp-label {
+    display: inline;
+  }
+  .pad-arp-short {
+    display: none;
+  }
+  .pad-pitch select {
+    padding-left: 10px;
+    background-position: calc(100% - 10px) center;
+  }
+  .pad-matrix .pad-cell {
+    font-size: clamp(11px, 2.1vw, 14px);
+  }
+  .pad-modes button {
+    height: 34px;
+    font-size: 13px;
+  }
+  .pad-side .knob-label {
+    font-size: 12px;
+  }
+  .pad-config {
+    padding-top: var(--pad-gap);
+    border-top: 1px solid var(--line);
+    gap: 13px;
+  }
+  .pad-drums {
+    grid-template-columns: minmax(0, 1fr) auto;
+    min-height: 0;
+  }
+}
+@media (max-width: 550px) {
+  .pads {
+    --pad-gap: 12px;
+    --pad-tiny: 12px;
+    --dial-size: clamp(51px, 15vw, 68px);
+    border-radius: 15px;
+  }
+  .pad-shell {
+    aspect-ratio: 1;
+    --rubber: 5px;
+    --lip: 8px;
+    border-radius: 10px;
+  }
+  .pad-matrix .pad-cell {
+    font-size: clamp(10px, 2.95vw, 13px);
+    letter-spacing: -0.04em;
+    box-shadow:
+      0 0 0 1px #10110f,
+      0 2px 0 #161713,
+      inset 0 1px #fff4,
+      inset 0 -2px #41423723;
+  }
+  .pad-matrix .pad-cell.playing {
+    box-shadow: 0 0 10px #ff872c;
+  }
+  .mode-Chords .pad-matrix .pad-cell {
+    font-size: clamp(8px, 2.45vw, 12px);
+    letter-spacing: -0.085em;
+    font-family: Inter, sans-serif;
+  }
+  .mode-Drums .pad-matrix .pad-cell {
+    font-size: clamp(8px, 2.45vw, 12px);
+  }
+  .mode-Chords .high-bank::after {
+    width: 3px;
+    height: 3px;
+    top: 2px;
+    right: 2px;
+  }
+  .row-captions {
+    width: 23px;
+    margin-right: 5px;
+    font-size: 8px;
+    letter-spacing: -0.05em;
+  }
+  .step-caption {
+    font-size: 9px;
+  }
+  .pad-main {
+    gap: 10px;
+  }
+  .pad-bottom {
+    font-size: 11.5px;
+    min-height: 32px;
+  }
+  .pad-modes button {
+    height: 31px;
+    padding: 0 7px;
+    font-size: 12px;
+  }
+  .pad-arp-label {
+    display: none;
+  }
+  .pad-arp-short {
+    display: inline;
+  }
+  .pad-pitch {
+    grid-template-columns: 55px minmax(0, 1fr) auto;
+    gap: 10px;
+  }
+  .pad-pitch select {
+    height: 33px;
+    background-position: calc(100% - 6px) center;
+    padding-left: 7px;
+  }
+  .play-options {
+    gap: 9px;
+    justify-content: space-between;
+  }
+  .play-options .switch-btn {
+    font-size: 11.5px;
+  }
+  .pad-side .display-shell {
+    min-height: 135px;
+  }
+  .pad-side .knob-label {
+    font-size: 11px;
+  }
+  .pad-side .knob-value {
+    font-size: 10.5px;
+  }
+  .pad-side .readout {
+    padding-left: 13px;
+  }
+  .pad-side .patch-name {
+    font-size: 25px;
+  }
+  .pad-side .terrain {
+    width: 113%;
+    left: 1%;
+  }
+  .pad-side .visual-tools {
+    right: 6px;
+    top: 6px;
+  }
+  .pad-side .visual-tools .icon-button {
+    width: 24px;
+    height: 23px;
+  }
+  .pad-side .patch-controls {
+    gap: 6px;
+  }
+  .pad-drums {
+    grid-template-columns: 1fr;
+  }
+  .pad-drums .link {
+    justify-self: start;
+  }
+}
+@media (max-width: 374px) {
+  .pads {
+    --pad-gap: 10px;
+  }
+  .pad-shell {
+    --rubber: 4px;
+    --lip: 6px;
+  }
+  .pad-pitch {
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+    gap: 7px;
+  }
+  .pad-octave .step-octave .physical {
+    width: 25px;
+  }
+  .pad-octave .step-octave .mono {
+    min-width: 25px;
+  }
+  .pad-pitch select {
+    font-size: 11.5px;
+  }
+  .pad-side .knob-label,
+  .play-options .switch-btn {
+    font-size: 10.5px;
+  }
+  .pad-side .knob-value {
+    font-size: 10px;
+  }
+  .pad-matrix .pad-cell {
+    font-size: 9px;
+  }
+  .pad-modes button {
+    font-size: 11.5px;
+  }
+  .pad-side .visual-tools .icon-button {
+    width: 22px;
+    height: 22px;
+  }
+}
+
+.hint-select.snapped {
+  color: #aa3c11;
+}
+.hint-select.snapped span {
+  max-width: 124px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.piano-key.snapped-key span {
+  opacity: 0.62;
+}
+.piano-key.tonic-key::after {
+  content: '';
+  height: 5px;
+  width: 5px;
+  border-radius: 100%;
+  position: absolute;
+  bottom: clamp(30px, 4vh, 45px);
+  background: #fa6529;
+  z-index: 2;
+  box-shadow: 0 0 6px #ff7a3852;
+}
+.piano-key.black-key.tonic-key::after {
+  bottom: 27px;
+}
+.piano-key.tonic-key.playing::after {
+  background: #922b00;
+}
+
+.mode-Chords .pad-matrix {
+  container-type: inline-size;
+}
+@container (max-width:525px) {
+  .pad-chord {
+    line-height: 1.07;
+    font-family: Inter, sans-serif;
+    font-weight: 610;
+  }
+  .chord-name {
+    font-size: 0;
+  }
+  .chord-name::before {
+    content: attr(data-short);
+    font-size: clamp(9px, 2.6cqw, 12px);
+    letter-spacing: -0.05em;
+  }
+  .chord-bass {
+    display: block;
+    font-size: clamp(8px, 2.3cqw, 11px);
+    letter-spacing: -0.035em;
+    margin-top: 1px;
+  }
+}
+@container (min-width:526px) and (max-width:650px) {
+  .pad-chord {
+    font-size: 1.92cqw;
+  }
+}
+
+@container (max-width:316px) {
+  .chord-name.long-chord::before {
+    content: attr(data-root);
+    display: block;
+  }
+  .chord-name.long-chord::after {
+    content: attr(data-quality);
+    font-size: 8px;
+    letter-spacing: -0.04em;
+  }
+}

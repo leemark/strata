@@ -276,10 +276,14 @@ export function Display() {
           </button>
           <div className="patch-controls">
             <div className="stepper">
-              <IconButton label="Previous preset" onClick={() => s.navigatePreset(-1)}>
+              <IconButton
+                label="Previous preset"
+                data-midi-learn="previous"
+                onClick={() => s.navigatePreset(-1)}
+              >
                 <ChevronLeft />
               </IconButton>
-              <IconButton label="Next preset" onClick={() => s.navigatePreset(1)}>
+              <IconButton label="Next preset" data-midi-learn="next" onClick={() => s.navigatePreset(1)}>
                 <ChevronRight />
               </IconButton>
             </div>

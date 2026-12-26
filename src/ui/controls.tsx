@@ -1,3 +1,5 @@
+import { fromUnit, toUnit } from '../values.ts'
+import type { Normalized } from '../values.ts'
 import { useEffect, useLayoutEffect, useRef, useState, useId, memo } from 'react'
 import { createPortal } from 'react-dom'
 import type { CSSProperties, ReactNode, ButtonHTMLAttributes, PointerEvent, KeyboardEvent } from 'react'
@@ -26,6 +28,7 @@ export function IconButton({
   )
 }
 export function Switch({
+  midiTarget,
   label,
   on,
   change,
@@ -34,6 +37,7 @@ export function Switch({
 }: {
   label: string
   on: boolean
+  midiTarget?: string
   change: (next: boolean) => void
   children?: ReactNode
   disabled?: boolean
@@ -43,6 +47,7 @@ export function Switch({
       type="button"
       className={cx('switch-btn', on && 'on')}
       role="switch"
+      data-midi-learn={midiTarget}
       disabled={disabled}
       aria-checked={on}
       aria-label={label}
@@ -127,6 +132,7 @@ export function Dialog({
 }
 
 type PopupOptions = {
+  midiTarget?: string
   label: string
   trigger: ReactNode
   children: (close: () => void) => ReactNode
@@ -137,6 +143,7 @@ type PopupOptions = {
   tooltip?: string
 }
 export function Popup({
+  midiTarget,
   label,
   trigger,
   children,
@@ -225,6 +232,7 @@ export function Popup({
       <button
         className={cx(className, open && 'popup-open')}
         ref={anchor}
+        data-midi-learn={midiTarget}
         title={tooltip ?? label}
         aria-label={label}
         disabled={disabled}
@@ -329,18 +337,8 @@ export function Select<T extends string | number>({
   )
 }
 
-type Normalized = { min: number; max: number; step: number; log?: boolean }
-export function toUnit(value: number, info: Normalized) {
-  const { min, max, log } = info
-  return clamp(log ? Math.log(value / min) / Math.log(max / min) : (value - min) / (max - min), 0, 1)
-}
-export function fromUnit(v: number, info: Normalized) {
-  const { min, max, step, log } = info
-  v = clamp(v, 0, 1)
-  const raw = log ? min * (max / min) ** v : min + (max - min) * v
-  return clamp(Math.round((min + step * Math.round((raw - min) / step)) * 1e6) / 1e6, min, max)
-}
 export type KnobProps = Normalized & {
+  midiTarget?: string
   label: string
   value: number
   format: (v: number) => string
@@ -470,6 +468,7 @@ export const Knob = memo(function Knob(props: KnobProps) {
     <div className={cx('knob', mode, drag && 'dragging', disabled && 'disabled')}>
       <div
         className="dial"
+        data-midi-learn={props.midiTarget}
         role="slider"
         aria-label={label}
         aria-valuemin={props.min}
@@ -543,6 +542,7 @@ export function MasterKnob() {
   return (
     <Knob
       label="Master volume"
+      midiTarget="master"
       hideLabel
       mode="master"
       min={0}
@@ -561,6 +561,7 @@ export function MasterKnob() {
 }
 
 type RangeProps = Normalized & {
+  midiTarget?: string
   label: string
   value: number
   change: (v: number) => void
@@ -576,6 +577,7 @@ export function Range(props: RangeProps) {
     <input
       type="range"
       className={cx('range', className)}
+      data-midi-learn={props.midiTarget}
       aria-label={label}
       aria-valuetext={format?.(value)}
       title={label + ' · ' + (format?.(value) ?? value)}

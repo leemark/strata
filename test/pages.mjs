@@ -38,7 +38,7 @@ await once(server, 'listening')
 const app = 'http://127.0.0.1:' + server.address().port + prefix
 console.log('Testing the static build at ' + app)
 try {
-  for (const file of ['browser', 'midi', 'samples', 'export-check']) {
+  for (const file of ['browser', 'midi', 'controllers', 'pad-play', 'samples', 'export-check']) {
     const proc = spawn(process.execPath, ['test/' + file + '.mjs'], {
       stdio: 'inherit',
       env: { ...process.env, APP_URL: app },

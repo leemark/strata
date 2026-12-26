@@ -20,6 +20,7 @@ export type EngineHooks = {
   changed: () => void
   error: (text: string) => void
   capture: (events: Captured[]) => void
+  released?: () => void
 }
 const lookAhead = 0.105
 const defaultHooks: EngineHooks = { changed: () => {}, error: () => {}, capture: () => {} }
@@ -38,9 +39,11 @@ export class Engine {
   downloads = new Map<LayerId, Promise<AudioBuffer>>()
   held = new Map<string, Held>()
   hold = false
-  pedal = false
-  bend = 0
-  modulation = 0
+  private pedals = new Set<string>()
+  private wheels = new Map<string, { bend: number; modulation: number }>()
+  getWheel(track: string) {
+    return this.wheels.get(track) ?? { bend: 0, modulation: 0 }
+  }
   arp: Arp = 'Off'
   arpRate = 2
   private cursor = 0
@@ -107,6 +110,7 @@ export class Engine {
       if (!p.tracks.some(t => t.id === h.track)) this.held.delete(key)
     }
     this.project = p
+    for (const id of this.wheels.keys()) if (!p.tracks.some(t => t.id === id)) this.wheels.delete(id)
     let needsRefresh = false
     for (const layer of old.layers) {
       if (!layer.sample) continue
@@ -133,10 +137,9 @@ export class Engine {
     for (const id of this.buffers.keys()) if (id.startsWith('file-')) this.buffers.delete(id)
     this.downloads.clear()
     this.hold = false
-    this.pedal = false
+    this.pedals.clear()
     this.arp = 'Off'
-    this.bend = 0
-    this.modulation = 0
+    this.wheels.clear()
     if (this.ctx) {
       this.graph?.dispose()
       this.graph = new Graph(this.ctx, p, true)
@@ -424,7 +427,8 @@ export class Engine {
       if (this.recording) this.capture(h, this.rawStep(), 1)
       return
     }
-    ch.modulate(this.bend, this.modulation)
+    const wheel = this.getWheel(track)
+    ch.modulate(wheel.bend, wheel.modulation)
     if (this.arp === 'Off') {
       h.voice = ch.trigger(pitch, h.velocity, now)
       this.mark(track, h.voice)
@@ -468,7 +472,7 @@ export class Engine {
     const h = this.held.get(key)
     if (!h) return
     h.down = false
-    if (!force && (this.hold || this.pedal)) {
+    if (!force && (this.hold || (h.controller !== undefined && this.pedals.has(h.controller)))) {
       // A mouse reuses one pointer ID across keys. Transfer latched notes to
       // pitch-specific entries before the next press can reuse that ID.
       const latch = 'held-' + (h.controller ?? '') + '-' + h.track + '-' + h.pitch
@@ -490,14 +494,31 @@ export class Engine {
         this.noteOff(key, true)
     }
   }
-  releaseAll() {
-    for (const key of [...this.held.keys()]) this.noteOff(key, true)
+  releaseLocal() {
+    for (const [key, h] of this.held) if (h.controller === undefined) this.noteOff(key, true)
     this.idle()
   }
-  setHold(value: boolean, pedal = false) {
-    if (pedal) this.pedal = value
-    else this.hold = value
-    if (!this.hold && !this.pedal) for (const [k, h] of this.held) if (!h.down) this.noteOff(k, true)
+  releaseAll() {
+    for (const key of [...this.held.keys()]) this.noteOff(key, true)
+    this.hooks.released?.()
+    this.idle()
+  }
+  setPedal(controller: string, down: boolean) {
+    if (down) this.pedals.add(controller)
+    else {
+      this.pedals.delete(controller)
+      if (!this.hold)
+        for (const [key, h] of this.held)
+          if (!h.down && h.controller === controller) this.noteOff(key, true)
+    }
+  }
+  setHold(value: boolean) {
+    this.hold = value
+    if (!this.hold)
+      for (const [key, h] of this.held) {
+        if (!h.down && (h.controller === undefined || !this.pedals.has(h.controller)))
+          this.noteOff(key, true)
+      }
     this.hooks.changed()
   }
   setArp(pattern: Arp, rate = this.arpRate) {
@@ -506,11 +527,10 @@ export class Engine {
     this.arpRate = rate
     this.hooks.changed()
   }
-  wheel(track: string, bend: number, modulation: number) {
-    this.bend = bend
-    this.modulation = modulation
+  wheel(track: string, bend: number, modulation: number, notify = true) {
+    this.wheels.set(track, { bend, modulation })
     this.graph?.channels.get(track)?.modulate(bend, modulation)
-    this.hooks.changed()
+    if (notify) this.hooks.changed()
   }
   testNote(track: string, pitch: number, vel = 0.7) {
     if (!this.unlock()) return

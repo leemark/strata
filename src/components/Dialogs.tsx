@@ -1,3 +1,4 @@
+import { MidiDialog } from './Midi.tsx'
 import { projectBlob } from '../audio/samples.ts'
 import { useRef, useState, useEffect } from 'react'
 import {
@@ -573,44 +574,6 @@ function NewProject() {
     </Dialog>
   )
 }
-function Midi() {
-  return (
-    <Dialog title="MIDI input">
-      <div className="dialog-body">
-        <p className="fine">
-          Connect a MIDI controller to play the active track. Strata receives notes, velocity, pitch
-          bend, modulation and sustain.
-        </p>
-        {s.midiEnabled && (
-          <>
-            <h3 className="dialog-label">Connected inputs</h3>
-            {s.midiInputs.length ? (
-              s.midiInputs.map(input => (
-                <div className="detail-row" key={input.id}>
-                  <b>{input.name}</b>
-                  <span>{input.manufacturer}</span>
-                </div>
-              ))
-            ) : (
-              <p className="fine">
-                Waiting for a MIDI device. You can connect one while this page is open.
-              </p>
-            )}
-          </>
-        )}
-        {s.midiStatus && <div className="warning-box">{s.midiStatus}</div>}
-      </div>
-      <div className="dialog-actions">
-        <button className="secondary" onClick={dismiss}>
-          Close
-        </button>
-        <button className="dark-btn" disabled={s.midiBusy} onClick={() => s.toggleMidi(!s.midiEnabled)}>
-          {s.midiBusy ? 'Connecting…' : s.midiEnabled ? 'Disconnect MIDI' : 'Connect MIDI'}
-        </button>
-      </div>
-    </Dialog>
-  )
-}
 function Settings() {
   return (
     <Dialog title="Studio settings">
@@ -642,7 +605,7 @@ function Settings() {
         <div className="detail-row">
           <span>MIDI input</span>
           <button className="link" onClick={() => s.show('midi')}>
-            {s.midiEnabled ? 'Manage' : 'Connect'}
+            {s.midi.enabled ? 'Manage' : 'Connect'}
             <ChevronRight size={14} />
           </button>
         </div>
@@ -671,9 +634,8 @@ function Settings() {
         <button
           className="secondary"
           onClick={() => {
-            s.engine.reset(s.p)
+            s.midi.panic()
             dismiss()
-            s.notify('All sounds stopped')
           }}
         >
           Stop all sounds
@@ -688,6 +650,9 @@ function Settings() {
 function Shortcuts() {
   const rows = [
     ['Play or pause', 'Space'],
+    ['MIDI devices', 'M'],
+    ['Start or finish MIDI Learn', 'Shift M'],
+    ['Stop all sounds', 'Shift Esc'],
     ['Stop and rewind', 'Esc'],
     ['Record notes on the active track', 'R'],
     ['Play white keys', 'A S D F G H J K L ; ’'],
@@ -763,7 +728,7 @@ export function Dialogs() {
     case 'settings':
       return <Settings />
     case 'midi':
-      return <Midi />
+      return <MidiDialog />
     case 'shortcuts':
       return <Shortcuts />
     case 'add-track':

@@ -1,3 +1,5 @@
+import { chordLabel } from '../play/layout.ts'
+import { MidiButton, MidiStatus } from './Midi.tsx'
 import { MAX_FILE_BYTES, loadOriginals, userFiles } from '../audio/samples.ts'
 import { useRef, useState } from 'react'
 import {
@@ -10,6 +12,7 @@ import {
   FileDown,
   FilePlus2,
   FolderOpen,
+  Grid3X3,
   ListMusic,
   LoaderCircle,
   Metronome,
@@ -234,10 +237,16 @@ function Transport() {
   return (
     <div className="transport" role="group" aria-label="Transport">
       <div className="transport-group">
-        <IconButton label="Stop and rewind" className="transport-btn" onClick={() => e.stop()}>
+        <IconButton
+          data-midi-learn="stop"
+          label="Stop and rewind"
+          className="transport-btn"
+          onClick={() => e.stop()}
+        >
           <Square fill="currentColor" strokeWidth={1.2} />
         </IconButton>
         <IconButton
+          data-midi-learn="play"
           label={e.playing ? 'Pause (Space)' : e.waiting ? 'Cancel playback' : 'Play (Space)'}
           className={cx('transport-btn', 'play', e.playing && 'is-running')}
           onClick={() => e.toggle()}
@@ -251,6 +260,7 @@ function Transport() {
           )}
         </IconButton>
         <IconButton
+          data-midi-learn="record"
           label={rec ? 'Finish recording (R)' : 'Record notes (R)'}
           aria-pressed={rec}
           className={cx('transport-btn', 'rec', rec && 'recording')}
@@ -264,6 +274,7 @@ function Transport() {
         <i className="divider" />
         <Popup
           label="Change tempo"
+          midiTarget="tempo"
           className="tempo-btn"
           align="center"
           panelClass="tempo-popup"
@@ -279,6 +290,7 @@ function Transport() {
       </div>
       <div className="transport-tools">
         <IconButton
+          data-midi-learn="metronome"
           label={metronome ? 'Disable metronome' : 'Enable metronome'}
           aria-pressed={metronome}
           className={cx('metronome', metronome && 'on')}
@@ -291,6 +303,7 @@ function Transport() {
           <Metronome />
         </IconButton>
         <IconButton
+          data-midi-learn="loop"
           label={loop ? 'Disable loop' : 'Enable loop'}
           aria-pressed={loop}
           className={cx('loop', loop && 'on')}
@@ -351,10 +364,11 @@ export function Header() {
   )
 }
 const views = [
-  { label: 'Synth', Icon: Piano },
-  { label: 'Soundscapes', Icon: Mountain },
-  { label: 'Sequencer', Icon: ListMusic },
-  { label: 'Mixer', Icon: SlidersVertical },
+  { label: 'Synth', target: 'showSynth', Icon: Piano },
+  { label: 'Pads', target: 'showPads', Icon: Grid3X3 },
+  { label: 'Soundscapes', target: 'showScapes', Icon: Mountain },
+  { label: 'Sequencer', target: 'showRoll', Icon: ListMusic },
+  { label: 'Mixer', target: 'showMixer', Icon: SlidersVertical },
 ] as const
 export function TrackMenu() {
   return (
@@ -438,11 +452,12 @@ export function Navigation() {
   return (
     <div className="nav-bar">
       <nav aria-label="Studio views">
-        {views.map(({ label, Icon }) => (
+        {views.map(({ label, Icon, target }) => (
           <button
             type="button"
             className={cx('view-tab', s.view === label && 'active')}
             key={label}
+            data-midi-learn={target}
             aria-current={s.view === label ? 'page' : undefined}
             onClick={() => s.switchTo(label)}
           >
@@ -454,11 +469,23 @@ export function Navigation() {
       </nav>
       <div className="nav-right">
         <TrackMenu />
+        <i className="divider midi-divider" />
+        <MidiButton />
         <i className="divider" />
-        <IconButton label="Undo (Ctrl Z)" onClick={() => s.undo()} disabled={!s.canUndo}>
+        <IconButton
+          label="Undo (Ctrl Z)"
+          data-midi-learn="undo"
+          onClick={() => s.undo()}
+          disabled={!s.canUndo}
+        >
           <Undo2 />
         </IconButton>
-        <IconButton label="Redo (Ctrl Shift Z)" onClick={() => s.redo()} disabled={!s.canRedo}>
+        <IconButton
+          label="Redo (Ctrl Shift Z)"
+          data-midi-learn="redo"
+          onClick={() => s.redo()}
+          disabled={!s.canRedo}
+        >
           <Redo2 />
         </IconButton>
         <i className="divider" />
@@ -474,8 +501,10 @@ function VoiceInfo() {
   useAnimation(() => {
     const active = s.engine.sounding(s.selected)
     if (ref.current) {
+      const chord = s.track.kind === 'synth' ? chordLabel(Array.from(active)) : ''
       const str = active.size
-        ? Array.from(active)
+        ? (chord ? chord + '  ·  ' : '') +
+          Array.from(active)
             .sort((a, b) => a - b)
             .map(noteName)
             .slice(0, 6)
@@ -505,23 +534,12 @@ export function Footer() {
         <span className={cx('status-led', e.recording && 'red')} />
         {status}
       </div>
-      <i className="divider" />
-      <button type="button" className="midi-status" onClick={() => s.show('midi')}>
-        <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
-          <circle cx="10" cy="10" r="8.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
-          <path d="M10 18v-3" stroke="currentColor" strokeWidth="2" />
-          {[
-            [5, 10],
-            [6.5, 6.5],
-            [10, 5],
-            [13.5, 6.5],
-            [15, 10],
-          ].map(([x, y]) => (
-            <circle key={x} cx={x} cy={y} r="1.05" fill="currentColor" />
-          ))}
-        </svg>
-        MIDI{!s.midiEnabled ? '' : s.midiInputs.length ? ' connected' : ' waiting'}
-      </button>
+      {s.midi.enabled && (
+        <>
+          <i className="divider" />
+          <MidiStatus />
+        </>
+      )}
       <VoiceInfo />
       <div className="footer-right push">
         <button type="button" onClick={() => s.show('shortcuts')}>

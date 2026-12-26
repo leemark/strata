@@ -87,7 +87,7 @@ function synthVoice(
   let stopped = false
   osc.forEach((o, i) => {
     o.type = wave
-    o.frequency.value = midiHz(pitch + patch.tune)
+    o.frequency.value = Math.min(ctx.sampleRate * 0.49, midiHz(pitch + patch.tune))
     o.detune.value = (i ? 1 : -1) * patch.detune * 0.5 + bend * 200
     // Keeping a strong centered oscillator avoids disappearing notes on slow beats.
     o.connect(gain(ctx, i ? 0.34 : 0.66)).connect(env)
@@ -134,7 +134,7 @@ function synthVoice(
       }
       osc.forEach((o, i) => {
         if (o.type !== wave) o.type = wave
-        set(o.frequency, midiHz(pitch + next.tune), t)
+        set(o.frequency, Math.min(ctx.sampleRate * 0.49, midiHz(pitch + next.tune)), t)
         set(o.detune, (i ? 1 : -1) * next.detune * 0.5 + bend * 200, t)
       })
     },
@@ -470,6 +470,7 @@ export class Ambience {
 }
 
 export class Graph {
+  private applied?: Project
   ctx: Ctx
   bus: GainNode
   master: GainNode
@@ -515,7 +516,12 @@ export class Graph {
 
   update(project: Project) {
     const solo = hasSolo(project)
-    set(this.master.gain, project.master, this.ctx.currentTime)
+    // The immutable project shares unchanged tracks between edits. A stream
+    // of MIDI CCs should schedule automation only on the affected channels.
+    const old = this.applied
+    const mixChanged = !old || solo !== hasSolo(old)
+    this.applied = project
+    if (old?.master !== project.master) set(this.master.gain, project.master, this.ctx.currentTime)
     for (const [id, channel] of this.channels)
       if (!project.tracks.some(t => t.id === id)) {
         channel.dispose()
@@ -524,14 +530,25 @@ export class Graph {
     for (const t of project.tracks) {
       const previous = this.channels.get(t.id)
       const channel = previous ?? new Channel(this.ctx, t, this.bus, this.room, this.noise, this.live)
-      channel.apply(t, project.bpm, solo, !previous)
+      const was = old?.tracks.find(tr => tr.id === t.id)
+      if (
+        !previous ||
+        mixChanged ||
+        old?.bpm !== project.bpm ||
+        was?.patch !== t.patch ||
+        was.volume !== t.volume ||
+        was.pan !== t.pan ||
+        was.muted !== t.muted ||
+        was.solo !== t.solo
+      )
+        channel.apply(t, project.bpm, solo, !previous)
       if (!previous) this.channels.set(t.id, channel)
     }
     for (const layer of project.layers) {
       const sound = this.ambience.get(layer.id)
       if (!sound) continue
       if (!layer.enabled) this.stopLayer(layer.id)
-      else sound.apply(layer, solo)
+      else if (mixChanged || !old?.layers.includes(layer)) sound.apply(layer, solo)
     }
   }
   startLayer(p: Project, id: LayerId, buffer: AudioBuffer, start: number, offset = 0) {

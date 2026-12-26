@@ -30,7 +30,13 @@ export function shortcuts() {
       return
     }
     if (ev.repeat) return
-    if (ev.code === 'Space') {
+    if (ev.code === 'KeyM' && !s.dialog) {
+      ev.preventDefault()
+      if (ev.shiftKey) {
+        if (s.midi.learning) s.midi.endLearn()
+        else s.midi.beginLearn()
+      } else s.show('midi')
+    } else if (ev.code === 'Space') {
       if (target?.matches('button:focus-visible') && document.documentElement.dataset.keyboard === '1')
         return
       ev.preventDefault()
@@ -39,8 +45,12 @@ export function shortcuts() {
       ev.preventDefault()
       s.show('shortcuts')
     } else if (ev.key === 'Escape' && !s.dialog) {
-      e.releaseAll()
-      e.stop()
+      if (ev.shiftKey) s.midi.panic()
+      else if (s.midi.learning) s.midi.endLearn()
+      else {
+        e.releaseAll()
+        e.stop()
+      }
     } else if (ev.code === 'KeyR') {
       ev.preventDefault()
       e.setRecording(!e.recording)
@@ -56,7 +66,7 @@ export function shortcuts() {
       if (pitch !== undefined && !down.has(ev.code)) {
         ev.preventDefault()
         down.add(ev.code)
-        e.noteOn(ev.code, s.selected, pitch)
+        e.noteOn(ev.code, s.selected, s.play.inputPitch(s.track, pitch))
       }
     }
   }

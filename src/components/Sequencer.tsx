@@ -1,3 +1,4 @@
+import { mixerTarget } from '../midi/targets.ts'
 import { useLayoutEffect, useRef, useState, useEffect } from 'react'
 import type { CSSProperties, PointerEvent } from 'react'
 import {
@@ -42,7 +43,7 @@ export function StripButtons({
   name,
   change,
 }: {
-  strip: Strip
+  strip: Strip & { id: string }
   name: string
   change: (prop: 'muted' | 'solo') => void
 }) {
@@ -52,6 +53,7 @@ export function StripButtons({
         type="button"
         title={(strip.muted ? 'Unmute ' : 'Mute ') + name}
         aria-label={(strip.muted ? 'Unmute ' : 'Mute ') + name}
+        data-midi-learn={mixerTarget(s, strip.id, 'mute')}
         aria-pressed={strip.muted}
         className={cx('physical', strip.muted && 'muted')}
         onClick={() => change('muted')}
@@ -62,6 +64,7 @@ export function StripButtons({
         type="button"
         title={(strip.solo ? 'Unsolo ' : 'Solo ') + name}
         aria-label={(strip.solo ? 'Unsolo ' : 'Solo ') + name}
+        data-midi-learn={mixerTarget(s, strip.id, 'solo')}
         aria-pressed={strip.solo}
         className={cx('physical', strip.solo && 'solo')}
         onClick={() => change('solo')}
@@ -795,6 +798,7 @@ export function Sequencer() {
         <div className="view-tools">
           <Popup
             label="Swing"
+            midiTarget="swing"
             className="secondary"
             align="right"
             panelClass="swing-popup"

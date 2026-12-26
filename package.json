@@ -10,6 +10,7 @@
     "typecheck": "tsc -b --pretty false",
     "test": "node --experimental-strip-types --test test/*.test.mjs",
     "test:browser": "node test/browser.mjs",
+    "test:midi": "node test/midi.mjs && node test/controllers.mjs && node test/pad-play.mjs",
     "build:pages": "npm run typecheck && vite build --outDir docs && node scripts/verify-pages.mjs",
     "build:portable": "npm run build && node scripts/standalone.mjs",
     "test:samples": "node test/samples.mjs",

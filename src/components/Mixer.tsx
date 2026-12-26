@@ -1,3 +1,4 @@
+import { mixerTarget } from '../midi/targets.ts'
 import { useRef } from 'react'
 import type { CSSProperties, PointerEvent } from 'react'
 import { Drum, Mountain, Piano, Plus, RotateCcw, Volume2 } from 'lucide-react'
@@ -57,6 +58,7 @@ function Fader({
           aria-valuenow={volume}
           aria-valuetext={db(volume)}
           className="fader-slider"
+          data-midi-learn={mixerTarget(s, id, 'volume')}
           title={name + ' volume · Double-click to reset'}
           onPointerDown={start}
           onPointerMove={move}
@@ -141,6 +143,7 @@ function StripPanel({ item, solo }: { item: Track | Layer; solo: boolean }) {
       <div className="pan">
         <Knob
           label={name + ' pan'}
+          midiTarget={mixerTarget(s, item.id, 'pan')}
           hideLabel
           mode="mini"
           bipolar

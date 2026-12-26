@@ -13,6 +13,7 @@ import {
   noteName,
   NOTES_BY_KEY,
   PARAMS,
+  pitchNames,
 } from '../model.ts'
 import type { Filter, PatchKey, Wave } from '../model.ts'
 import {
@@ -50,13 +51,14 @@ function Oscillator() {
     </div>
   )
 }
-function Control({ name }: { name: PatchKey }) {
+export function Control({ name }: { name: PatchKey }) {
   const p = s.track.patch
   const info = PARAMS[name]
   const fx = ['delay', 'reverb', 'chorus'].includes(name)
   return (
     <Knob
       {...info}
+      midiTarget={name}
       key={name}
       value={p[name]}
       initial={(s.current.patch ?? INITIAL_PATCH)[name]}
@@ -188,6 +190,7 @@ function Modules() {
           <IconButton
             className={cx('fx-toggle', p.fx && 'on')}
             aria-pressed={p.fx}
+            data-midi-learn="fx"
             label={p.fx ? 'Bypass effects' : 'Enable effects'}
             onClick={() => s.patch({ fx: !p.fx })}
           >
@@ -206,12 +209,13 @@ function Modules() {
 
 function Wheel({ type }: { type: 'Pitch' | 'Mod' }) {
   const e = s.engine
-  const value = type === 'Pitch' ? e.bend : e.modulation
+  const wheel = e.getWheel(s.selected)
+  const value = type === 'Pitch' ? wheel.bend : wheel.modulation
   const [active, setActive] = useState(false)
   const update = (v: number) => {
     const clamped = clamp(v, type === 'Pitch' ? -1 : 0, 1)
-    if (type === 'Pitch') e.wheel(s.selected, clamped, e.modulation)
-    else e.wheel(s.selected, e.bend, clamped)
+    if (type === 'Pitch') e.wheel(s.selected, clamped, wheel.modulation)
+    else e.wheel(s.selected, wheel.bend, clamped)
   }
   function move(ev: PointerEvent<HTMLDivElement>) {
     const rect = ev.currentTarget.getBoundingClientRect()
@@ -291,10 +295,15 @@ function KeyToolbar() {
         </div>
       </div>
       <i className="divider" />
-      <Switch label="Hold" on={e.hold} change={v => e.setHold(v)} />
+      <Switch label="Hold" midiTarget="hold" on={e.hold} change={v => e.setHold(v)} />
       <i className="divider" />
       <div className="arp-section">
-        <Switch label="Arpeggiator" on={e.arp !== 'Off'} change={v => e.setArp(v ? 'Up' : 'Off')}>
+        <Switch
+          label="Arpeggiator"
+          midiTarget="arp"
+          on={e.arp !== 'Off'}
+          change={v => e.setArp(v ? 'Up' : 'Off')}
+        >
           <span className="arp-full">Arpeggiator</span>
           <span className="arp-short">Arp</span>
         </Switch>
@@ -320,16 +329,23 @@ function KeyToolbar() {
         <Popup
           label="Keyboard labels"
           align="right"
-          className="select hint-select"
+          className={cx('select hint-select', s.play.settings.snap && 'snapped')}
+          tooltip={
+            s.play.settings.snap
+              ? 'Keys follow ' + pitchNames[s.play.settings.root] + ' ' + s.play.scale
+              : 'Keyboard labels'
+          }
           trigger={
             <>
               <Keyboard size={17} />
               <span>
-                {s.prefs.labels === 'Off'
-                  ? 'Labels off'
-                  : s.prefs.labels === 'Keys'
-                    ? 'Key labels'
-                    : 'Note names'}
+                {s.play.settings.snap
+                  ? pitchNames[s.play.settings.root] + ' ' + s.play.scale
+                  : s.prefs.labels === 'Off'
+                    ? 'Labels off'
+                    : s.prefs.labels === 'Keys'
+                      ? 'Key labels'
+                      : 'Note names'}
               </span>
               <ChevronDown size={13} />
             </>
@@ -350,6 +366,20 @@ function KeyToolbar() {
                   {v === 'Keys' ? 'Computer keys' : v === 'Notes' ? 'Note names' : 'Hide labels'}
                 </MenuItem>
               ))}
+              <hr />
+              <Switch
+                label="Snap keys to scale"
+                on={s.play.settings.snap}
+                change={snap => s.play.configure({ snap })}
+              />
+              <MenuItem
+                onClick={() => {
+                  close()
+                  s.switchTo('Pads')
+                }}
+              >
+                Scale · {pitchNames[s.play.settings.root]} {s.play.scale}
+              </MenuItem>
               <hr />
               <Switch
                 label="Typing keyboard"
@@ -404,7 +434,7 @@ export function KeyboardPanel() {
       return
     if (touch.current.has(id)) s.engine.noteOff('touch-' + id)
     touch.current.set(id, midi)
-    s.engine.noteOn('touch-' + id, s.selected, midi, 0.84)
+    s.engine.noteOn('touch-' + id, s.selected, s.play.inputPitch(s.track, midi), 0.84)
   }
   function stop(ev: PointerEvent<HTMLDivElement>) {
     touch.current.delete(ev.pointerId)
@@ -412,7 +442,7 @@ export function KeyboardPanel() {
   }
   const label = (pitch: number) => {
     if (s.prefs.labels === 'Off') return ''
-    if (s.prefs.labels === 'Notes') return noteName(pitch)
+    if (s.prefs.labels === 'Notes') return noteName(s.play.inputPitch(s.track, pitch))
     return mapLabel[pitch - base] ?? (pitch % 12 === 0 ? noteName(pitch) : '')
   }
   return (
@@ -448,14 +478,26 @@ export function KeyboardPanel() {
               return (
                 <button
                   key={pitch}
-                  className={cx('piano-key', isBlack ? 'black-key' : 'white-key')}
+                  className={cx(
+                    'piano-key',
+                    isBlack ? 'black-key' : 'white-key',
+                    s.play.settings.snap &&
+                      (pitch % 12 === s.play.settings.root
+                        ? 'tonic-key'
+                        : s.play.inputPitch(s.track, pitch) !== pitch && 'snapped-key')
+                  )}
                   data-note={pitch}
-                  aria-label={'Play ' + noteName(pitch)}
+                  aria-label={'Play ' + noteName(s.play.inputPitch(s.track, pitch))}
+                  title={
+                    s.play.settings.snap && s.play.inputPitch(s.track, pitch) !== pitch
+                      ? noteName(pitch) + ' → ' + noteName(s.play.inputPitch(s.track, pitch))
+                      : undefined
+                  }
                   tabIndex={-1}
                   type="button"
                   style={{ left: pos + '%', width: (isBlack ? 0.602 : 1) * w + '%' }}
                   onClick={ev => {
-                    if (ev.detail === 0) s.engine.testNote(s.selected, pitch)
+                    if (ev.detail === 0) s.engine.testNote(s.selected, s.play.inputPitch(s.track, pitch))
                   }}
                 >
                   <span>{label(pitch)}</span>
