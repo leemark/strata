@@ -4,6 +4,13 @@
 
 ![Strata with the Solar Drift patch, full synthesizer controls and keyboard](screenshots/strata.png)
 
+<details>
+<summary>See the soundscape mixer</summary>
+
+![Soundscape controls for rain, ocean, forest, fire, alpine wind and night ambience](screenshots/soundscapes.png)
+
+</details>
+
 ## First session
 
 Press **Play** to hear *First Light*, an editable four-track session. Open the project menu next to the Strata logo and choose **New project** for a blank session.
@@ -48,7 +55,7 @@ npm ci
 npm run dev
 ```
 
-The development server listens at http://localhost:3000. Run `npm run build` for a static `dist/` directory, or `npm run build:portable` for a self-contained `Strata.html` file with sounds and fonts embedded.
+The development server listens at http://localhost:3000. Run `npm run build` for a static `dist/` directory, or `npm run build:portable` for a self-contained `Strata.html` file with sounds and fonts embedded. Run `npm run test:portable` to exercise the single-file version with external requests blocked.
 
 ## GitHub Pages
 

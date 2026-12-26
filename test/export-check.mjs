@@ -29,6 +29,25 @@ async function save(name, file) {
     Date.now() - time + ' ms'
   )
 }
+async function checkAudio(file, rate) {
+  const pcm = await readFile(dir + '/' + file)
+  assert.equal(pcm.toString('ascii', 0, 4), 'RIFF')
+  assert.equal(pcm.toString('ascii', 8, 12), 'WAVE')
+  assert.equal(pcm.readUInt16LE(22), 2)
+  assert.equal(pcm.readUInt32LE(24), rate)
+  assert.equal(pcm.readUInt16LE(34), 16)
+  assert.equal(pcm.readUInt32LE(40), pcm.length - 44)
+  const peaks = [0, 0]
+  for (let i = 44; i < pcm.length; i += 4)
+    for (let c = 0; c < 2; c++) {
+      peaks[c] = Math.max(peaks[c], Math.abs(pcm.readInt16LE(i + c * 2)))
+    }
+  assert.ok(
+    peaks.every(v => v > 500 && v < 32767),
+    file + ' must be audible on both channels without clipping'
+  )
+  return (pcm.length - 44) / 4 / rate
+}
 try {
   await page.goto(process.env.APP_URL || 'http://127.0.0.1:3000/', { waitUntil: 'networkidle' })
   await click('Export')
@@ -53,6 +72,16 @@ try {
   await click('Unsolo Soft Rain')
   await click('Export')
   await save('Download WAV', 'blend.wav')
+  const starter = await checkAudio('starter.wav', 44100)
+  const solo = await checkAudio('solo-rain.wav', 48000)
+  const mix = await checkAudio('blend.wav', 44100)
+  assert.equal(starter, mix)
+  assert.ok(Math.abs(solo - (60 / session.bpm) * session.bars * 4) < 1 / 48000)
+  assert.ok(starter > solo, 'Release and effects tail must be present')
+  const midi = await readFile(dir + '/starter.mid')
+  assert.equal(midi.toString('ascii', 0, 4), 'MThd')
+  assert.equal(midi.readUInt16BE(10), session.tracks.length + 1)
+  console.log('✓ Audible stereo WAVs, requested sample rates, tails and MIDI file structure')
 } catch (error) {
   console.error('FAIL', error.message, await page.locator('body').innerText())
   process.exitCode = 1
