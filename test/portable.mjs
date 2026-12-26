@@ -38,6 +38,21 @@ try {
       .sort()
   })
   assert.deepEqual(fonts, ['Inter', 'Plex', 'Space'])
+  await click('Presets')
+  await click('Pad')
+  assert.equal(await tab.locator('.preset-option').count(), 20)
+  await click('Preview String Tide')
+  await tab.waitForFunction(
+    () => parseFloat(document.querySelector('.meter-main .meter-fill')?.style.height) > 0
+  )
+  await click('Load String Tide')
+  await click('Done')
+  await click('Oscillator texture')
+  assert.equal(
+    await tab.getByRole('button', { name: 'Strings', exact: true }).getAttribute('aria-pressed'),
+    'true'
+  )
+  await tab.keyboard.press('Escape')
   await click('Soundscapes')
   for (const scene of [
     'Morning Forest',
@@ -81,7 +96,7 @@ try {
   assert.equal(pcm.readUInt32LE(40), pcm.length - 44)
   assert.deepEqual(errors, [])
   console.log(
-    '✓ Embedded app, icon, fonts, all six audible layers, Session, mixer effects and WAV export work without network access.'
+    '✓ Embedded app, icon, fonts, playable pad presets, all six audible layers, Session, mixer effects and WAV export work without network access.'
   )
 } finally {
   await browser.close()

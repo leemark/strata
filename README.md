@@ -4,7 +4,7 @@
 
 ![Strata with the Solar Drift patch, full synthesizer controls and keyboard](screenshots/strata.png)
 
-[Record a loop](#record-a-loop) · [Mixer effects](#mixer-effects) · [Connect a MIDI controller](#connect-a-midi-controller) · [Hardware mappings](MIDI.md#controller-reference) · [Run locally](#run-locally)
+[Play a pad sound](#play-a-pad-sound) · [Record a loop](#record-a-loop) · [Mixer effects](#mixer-effects) · [Connect a MIDI controller](#connect-a-midi-controller) · [Hardware mappings](MIDI.md#controller-reference) · [Run locally](#run-locally)
 
 <details>
 <summary>See the soundscape mixer</summary>
@@ -17,7 +17,7 @@
 
 Press **Play** to hear *First Light*, an editable four-track session. Open the project menu next to the Strata logo and choose **New project** for a blank session.
 
-- **Synth** has 16 factory patches, three drum kits and room for your own presets. Play the keys with a mouse, touch, the typing keyboard or a Web MIDI controller. Drag a knob up to turn it, hold Shift for smaller adjustments, click the displayed value to type, or double-click the knob to reset it.
+- **Synth** has 32 factory patches, including [20 pads](https://leemark.github.io/strata/#pad-sounds), plus three drum kits and room for your own presets. Play the keys with a mouse, touch, the typing keyboard or a Web MIDI controller. Drag a knob up to turn it, hold Shift for smaller adjustments, click the displayed value to type, or double-click the knob to reset it.
 - **Pads** gives you a playable 8×8 grid. Choose a root and scale, play one-finger chords, finger-drum or program steps. The eight Performance knobs mirror the hardware assignments.
 - **[Session](https://leemark.github.io/strata/#session)** launches loops and scenes. Record synth, drum or audio clips directly into the grid.
 - **Soundscapes** blends six ambient loops. Add a local recording by dropping it onto this view or choosing **Import audio**. Trim, crossfade, reverse and adjust its speed without changing the original file.
@@ -42,6 +42,34 @@ Press **Play** to hear *First Light*, an editable four-track session. Open the p
 | Ctrl or Cmd + E | Export |
 | Esc | Close a dialog or stop playback |
 | ? | Show keyboard shortcuts |
+
+## Play a pad sound
+
+[Open the pad bank](https://leemark.github.io/strata/#pad-sounds) or choose **Presets → Pad** on a synth track. Press **▶** to hear an isolated chord without changing your track. Press it again to stop. Select the **name** to load that sound, then choose **Done**. Use the heart to collect favorites.
+
+![Strata’s Pad category with independent preview, load and favorite controls](screenshots/pad-sounds.png)
+
+| Try | Sound |
+| --- | --- |
+| Velvet Tape, Golden Hour | Warm analog tones, from a soft triangle to a wide saw |
+| Cathedral, Hushed Voices | A distant choir and a quieter, closer vocal texture |
+| String Tide, Slow Cinema | Bowed attacks and long orchestral swells |
+| Ice Floes, Pearl Dust | Glassy octaves and soft bells with stereo echoes |
+| Low Orbit, Deep Woods | An octave beneath the played note for deeper chords |
+| Night Ferry, Pipe Dream | Dark brass and hollow organ tones |
+| Sun Veil, Daybreak | Airy harmonics and a soft flute tone |
+| Soft Pulse, Star Trails | A moving filter and bright, alternating echoes |
+
+On **Synth**, open **Oscillator** to choose one of eight harmonic textures. **Blend** balances the main waveform and the added layer. **Motion** gently shifts its pitch and sweeps the filter. **Rate** sets the speed in Hz. Hold a chord as you adjust them. Select **Off** for the original oscillator pair, or use the reset arrow to restore the preset’s texture. Choose **Presets → Save preset** to keep a variation.
+
+<details>
+<summary>See the oscillator texture controls</summary>
+
+![The Oscillator menu with eight harmonic textures and the Blend, Motion and Rate knobs](screenshots/texture.png)
+
+</details>
+
+On **Pads**, choose **Chords** and hold a pad for a few seconds. The 16 new sounds are adjacent in slots 017–032, so the preset arrows on Push 2 or Launchpad step through the bank. To play from a computer keyboard, hold **A + D + G**. You can assign the three texture knobs with **MIDI Learn**.
 
 ## Record a loop
 
@@ -120,7 +148,7 @@ npm run build:pages
 npm run test:pages
 ```
 
-The last command runs the built site under `/strata/` on an ephemeral localhost port and exercises desktop and touch controls, playback, note recording, simulated Push 2, Launchpad and Launchkey ports, MIDI Learn, device removal, multi-touch pads, clip launching, simulated microphone capture, sample import, project round trips and exports. The effects checks measure timing, stereo placement, decay and bypass in exported WAV files. It uses Chromium at `/usr/bin/chromium` by default. Set `CHROME_PATH` for another installation. Run `npm run test:midi` with the dev server running for just the controller and pad checks. Use `npm run test:session` or `npm run test:effects` for targeted checks. Set `APP_URL` to exercise another build. The tests simulate Web MIDI ports, notes and LED messages. Final hardware behavior depends on the controller, firmware and port selection.
+The last command runs the built site under `/strata/` on an ephemeral localhost port and exercises desktop and touch controls, playback, note recording, simulated Push 2, Launchpad and Launchkey ports, MIDI Learn, device removal, multi-touch pads, clip launching, simulated microphone capture, sample import, project round trips and exports. The effects checks measure timing, stereo placement, decay and bypass in exported WAV files. It uses Chromium at `/usr/bin/chromium` by default. Set `CHROME_PATH` for another installation. Run `npm run test:midi` with the dev server running for just the controller and pad checks. Use `npm run test:session`, `npm run test:effects` or `npm run test:pad-sounds` for targeted checks. With Strata running, `npm run render:pads` verifies each new pad through the WAV exporter and writes a sustained middle C (MIDI 60) for every patch to `test-results/pad-samples/`. Set `APP_URL` to exercise another build. The tests simulate Web MIDI ports, notes and LED messages. Final hardware behavior depends on the controller, firmware and port selection.
 
 Commit the source and rebuilt `docs/` files, then run `git push origin main`. To deploy, run `npm run publish:pages`. This manual command checks that the working tree is clean and `main` is up to date. It publishes the committed `docs/` tree as a new commit on `gh-pages` without force-pushing. If the deployed tree is unchanged, it skips the push.
 

@@ -1,3 +1,6 @@
+import { textureValue } from '../textures.ts'
+import type { Texture } from '../textures.ts'
+import { TextureMotion, textureWave } from './texture.ts'
 import { SpaceEffects, RoomBank } from './effects.ts'
 import { audible, clamp, hasSolo, midiHz, stepTime, swayed } from '../model.ts'
 import type { Layer, Note, Project, LayerId, SynthPatch, Track, Wave } from '../model.ts'
@@ -39,7 +42,7 @@ export interface Voice {
   start: number
   end: number
   release: (at: number, seconds?: number) => void
-  update?: (patch: SynthPatch, bend: number) => void
+  update?: (patch: SynthPatch, bend: number, motion?: TextureMotion) => void
 }
 const amplitudes: Record<Wave, number> = { sine: 0.25, triangle: 0.29, sawtooth: 0.223, square: 0.153 }
 function synthVoice(
@@ -47,6 +50,7 @@ function synthVoice(
   patch: SynthPatch,
   output: AudioNode,
   mod: AudioNode,
+  motion: TextureMotion | undefined,
   bend: number,
   pitch: number,
   velocity: number,
@@ -54,8 +58,8 @@ function synthVoice(
   duration?: number
 ): Voice {
   const env = gain(ctx, 0)
-  const amplitude = gain(ctx, amplitudes[patch.wave] * velocity)
-  env.connect(amplitude).connect(output)
+  const amplitude = gain(ctx, 0)
+  amplitude.connect(env).connect(output)
   const osc = [ctx.createOscillator(), ctx.createOscillator()]
   const aEnd = start + patch.attack
   const sustain = patch.sustain / 100
@@ -66,17 +70,65 @@ function synthVoice(
   envelope.linearRampToValueAtTime(sustain, dEnd)
   let stopAt = Infinity
   let release = patch.release
-  let wave = patch.wave
   let stopped = false
   osc.forEach((o, i) => {
-    o.type = wave
+    o.type = patch.wave
     o.frequency.value = Math.min(ctx.sampleRate * 0.49, midiHz(pitch + patch.tune))
     o.detune.value = (i ? 1 : -1) * patch.detune * 0.5 + bend * 200
     // Keeping a strong centered oscillator avoids disappearing notes on slow beats.
-    o.connect(gain(ctx, i ? 0.34 : 0.66)).connect(env)
+    o.connect(gain(ctx, i ? 0.34 : 0.66)).connect(amplitude)
     mod.connect(o.detune)
     o.start(start)
   })
+  // Add a centered oscillator only for patches that use it. Both layers
+  // share a single ADSR so releasing a key partway through a swell is smooth.
+  let layer: { name: Texture; osc: OscillatorNode; level: GainNode } | undefined
+  function blend(next: SynthPatch, bend: number, motion?: TextureMotion, init = false) {
+    const now = ctx.currentTime
+    if (stopAt <= now) return
+    const name = next.texture
+    const mix = name ? (textureValue(next, 'blend') / 100) * (Math.PI / 2) : 0
+    set(amplitude.gain, amplitudes[next.wave] * velocity * Math.cos(mix), now, init)
+    if (layer && name !== layer.name) {
+      // Crossfade rather than changing a running oscillator's table mid-cycle.
+      set(layer.level.gain, 0, now)
+      layer.osc.stop(Math.min(stopAt + 0.005, now + 0.08))
+      layer = undefined
+    }
+    if (!name || !motion) return
+    const frequency = Math.min(
+      ctx.sampleRate * 0.49,
+      midiHz(pitch + next.tune) * (name === 'Sub' ? 0.5 : 1)
+    )
+    if (!layer) {
+      const o = ctx.createOscillator()
+      const level = gain(ctx, 0)
+      o.setPeriodicWave(textureWave(ctx, name))
+      o.frequency.value = frequency
+      o.detune.value = bend * 200
+      o.connect(level).connect(env)
+      mod.connect(o.detune)
+      const drift = motion.drift
+      drift.connect(o.detune)
+      o.onended = () => {
+        level.disconnect()
+        try {
+          mod.disconnect(o.detune)
+          drift.disconnect(o.detune)
+        } catch {
+          // The channel may already have been disposed.
+        }
+      }
+      o.start(Math.max(start, now))
+      if (Number.isFinite(stopAt)) o.stop(stopAt + 0.005)
+      layer = { name, osc: o, level }
+    } else {
+      set(layer.osc.frequency, frequency, now)
+      set(layer.osc.detune, bend * 200, now)
+    }
+    set(layer.level.gain, 0.16 * velocity * Math.sin(mix), now, init)
+  }
+  blend(patch, bend, motion, true)
   const voice: Voice = {
     pitch,
     start,
@@ -106,17 +158,15 @@ function synthVoice(
       envelope.setValueAtTime(0, stopAt)
       voice.end = from
       for (const o of osc) o.stop(stopAt + 0.005)
+      layer?.osc.stop(stopAt + 0.005)
     },
-    update(next, bend) {
+    update(next, bend, motion) {
       if (stopped) return
       const t = ctx.currentTime
       release = next.release
-      if (wave !== next.wave) {
-        wave = next.wave
-        set(amplitude.gain, amplitudes[wave] * velocity, t)
-      }
+      blend(next, bend, motion)
       osc.forEach((o, i) => {
-        if (o.type !== wave) o.type = wave
+        if (o.type !== next.wave) o.type = next.wave
         set(o.frequency, Math.min(ctx.sampleRate * 0.49, midiHz(pitch + next.tune)), t)
         set(o.detune, (i ? 1 : -1) * next.detune * 0.5 + bend * 200, t)
       })
@@ -131,7 +181,7 @@ function synthVoice(
         /* already disconnected */
       }
     })
-    amplitude.disconnect()
+    env.disconnect()
   }
   if (duration !== undefined) voice.release(start + duration)
   return voice
@@ -263,6 +313,7 @@ export class Channel {
   kind: Track['kind']
   noise: AudioBuffer
   bend = 0
+  private motion?: TextureMotion
   vibrato: OscillatorNode
   depth: GainNode
   chorus: OscillatorNode
@@ -331,19 +382,27 @@ export class Channel {
     )
     set(this.wet.gain, p.fx ? p.chorus * 0.004 : 0, t, init)
     this.effects.apply(p, bpm, init)
+    if (this.kind === 'synth' && p.texture && !this.motion) {
+      this.motion = new TextureMotion(this.input)
+      this.motion.apply(p, true)
+    } else if (old.texture !== p.texture || old.motion !== p.motion || old.rate !== p.rate) {
+      this.motion?.apply(p, false)
+    }
     if (
+      old.texture !== p.texture ||
+      old.blend !== p.blend ||
       old.wave !== p.wave ||
       old.tune !== p.tune ||
       old.detune !== p.detune ||
       old.release !== p.release
     ) {
-      this.voices.forEach(v => v.update?.(p, this.bend))
+      this.voices.forEach(v => v.update?.(p, this.bend, this.motion))
     }
   }
   modulate(bend: number, amount: number) {
     if (this.bend !== bend) {
       this.bend = bend
-      this.voices.forEach(v => v.update?.(this.patch, bend))
+      this.voices.forEach(v => v.update?.(this.patch, bend, this.motion))
     }
     set(this.depth.gain, amount * 55, this.ctx.currentTime)
   }
@@ -370,6 +429,7 @@ export class Channel {
             this.patch,
             this.input,
             this.depth,
+            this.motion,
             this.bend,
             pitch,
             velocity,
@@ -387,6 +447,7 @@ export class Channel {
     this.cancel()
     this.chorus.stop()
     this.vibrato.stop()
+    this.motion?.dispose()
     this.effects.dispose()
     this.fader.disconnect()
     this.depth.disconnect()

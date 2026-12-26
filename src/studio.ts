@@ -85,6 +85,7 @@ export class Studio {
   prefs = preferences()
   library: PatchLibrary = loadPatches()
   dialog: DialogName | null = null
+  presetCategory = 'All'
   confirm?: Confirmation
   toast?: Toast
   dirty = false
@@ -201,7 +202,9 @@ export class Studio {
     )
     this.emit()
   }
-  show(dialog: DialogName | null) {
+  show(dialog: DialogName | null, presetCategory = 'All') {
+    if (dialog !== 'presets') this.engine.stopPresetPreview()
+    this.presetCategory = presetCategory
     if (dialog !== 'export') this.launcher.exportRow = undefined
     if (dialog !== 'midi') this.midi.resetCheck()
     this.dialog = dialog

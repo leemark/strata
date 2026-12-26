@@ -28,6 +28,7 @@ import {
   useAnimation,
   WaveIcon,
 } from '../ui/controls.tsx'
+import { TexturePanel } from './Texture.tsx'
 import { Display, Master } from './Display.tsx'
 
 const filterTypes = { lowpass: 'Low Pass', highpass: 'High Pass', bandpass: 'Band Pass' }
@@ -125,7 +126,7 @@ function Modules() {
     <section className={cx('modules', drums && 'kit-modules')} aria-label="Sound controls">
       <div className="module module-osc">
         <div className="module-head">
-          <span className="module-title">{drums ? 'Drum kit' : 'Oscillator'}</span>
+          {drums ? <span className="module-title">Drum kit</span> : <TexturePanel />}
           {drums ? (
             <Drum size={18} />
           ) : (

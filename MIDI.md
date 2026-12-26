@@ -1,6 +1,6 @@
 # Playing Strata with MIDI
 
-[Open the studio](https://leemark.github.io/strata/) · [Controller reference](#controller-reference) · [Troubleshooting](#troubleshooting)
+[Open the studio](https://leemark.github.io/strata/) · [Pad sounds](#play-a-synth-pad) · [Controller reference](#controller-reference) · [Troubleshooting](#troubleshooting)
 
 ## Play your first part
 
@@ -27,6 +27,12 @@ Connect the controller by USB, open the studio in desktop Chrome or Edge, and pr
 | **Steps** | Rows are pitches or drum voices, and columns are sixteenths. Tap a cell to add or remove a note. A and B are the first and second halves of a bar. Use the arrows to change pages. Follow tracks the playhead during playback. Leave Pads to return hardware to note entry. |
 
 **Snap keys** also moves notes from the typing keyboard, on-screen piano and standard MIDI keys to the nearest pitch in the scale. Equal distances resolve downward. The grid always follows its displayed scale. **Hold** latches notes and **Arpeggiator** cycles through held pitches. Set the arp direction and rate in Synth.
+
+### Play a synth pad
+
+[Open the 20 pad sounds](https://leemark.github.io/strata/#pad-sounds). Press **▶** to compare sounds with the same chord, then select **Velvet Tape** and **Done**. Choose **Pads → Chords**, hold the bottom-left pad and step through presets 017–032 with the left and right arrows. Try **Slow Cinema** with a long hold to hear its full attack.
+
+To control the added harmonic layer, open **Synth → Oscillator** on a textured preset. Press **Shift + M**, select **Blend**, **Motion** or **Rate**, then turn a controller knob and choose **Done**. The mapping works on synth tracks with a texture enabled. It takes precedence over the knob’s usual assignment until you remove it under **MIDI → Controls**.
 
 ## Session and effects
 

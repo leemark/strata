@@ -55,6 +55,14 @@ function App() {
 void measureFeedbackLatency()
 const openDirectView = () => {
   const route = location.hash.toLowerCase()
+  if (route === '#pad-sounds' && !studio.launcher.busy) {
+    studio.switchTo('Synth')
+    if (studio.track.kind === 'drums') {
+      const synth = studio.p.tracks.find(t => t.kind === 'synth')
+      if (synth) studio.select(synth.id)
+    }
+    studio.show('presets', 'Pad')
+  }
   if (route === '#session') studio.switchTo('Session')
   if (route === '#mixer' || route === '#effects') {
     studio.switchTo('Mixer')

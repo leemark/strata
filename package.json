@@ -15,6 +15,8 @@
     "build:portable": "npm run build && node scripts/standalone.mjs",
     "test:session": "node test/session.mjs && node test/session-input.mjs",
     "test:effects": "node test/effects.mjs",
+    "test:pad-sounds": "node test/pad-sounds.mjs",
+    "render:pads": "node --experimental-strip-types test/render-pads.mjs",
     "test:samples": "node test/samples.mjs",
     "test:exports": "node test/export-check.mjs",
     "test:pages": "node test/pages.mjs",

@@ -23,11 +23,12 @@ import {
   Save,
   Search,
   Shuffle,
+  Square,
   Trash2,
   Upload,
 } from 'lucide-react'
 import { studio as s } from '../studio.ts'
-import { firstLight, formatClock, newProject, niceFilename } from '../model.ts'
+import { factory, firstLight, formatClock, MAX_TRACKS, newProject, niceFilename } from '../model.ts'
 import type { Preset } from '../model.ts'
 import { download, loadProject, projectList, removeProject, writeMidi } from '../files.ts'
 import { Dialog, cx, IconButton, Switch, WaveIcon } from '../ui/controls.tsx'
@@ -263,20 +264,42 @@ function ExportDialog() {
   )
 }
 function PresetDialog() {
-  const [filter, setFilter] = useState('All')
+  const [requested, setFilter] = useState(s.presetCategory)
   const [query, setQuery] = useState('')
-  const isDrum = s.track.kind === 'drums'
-  const all = s.bank
+  const list = useRef<HTMLDivElement>(null)
+  // A direct link can open a project containing only drum tracks. Let the
+  // player listen first and add a synth only when they choose a sound.
+  const addSynth = s.track.kind === 'drums' && s.presetCategory === 'Pad'
+  const full = addSynth && s.p.tracks.length >= MAX_TRACKS
+  const isDrum = s.track.kind === 'drums' && !addSynth
+  const kind = isDrum ? 'drums' : 'synth'
+  const all = addSynth ? factory('synth') : s.bank
   const categories = ['All', ...new Set(all.map(item => item.category)), 'Favorites']
+  const filter = categories.includes(requested) ? requested : 'All'
   const favorite = (p: Preset) => s.library.favorites.includes(p.id)
-  const options = all.filter(
-    p =>
-      (filter === 'All' || p.category === filter || (filter === 'Favorites' && favorite(p))) &&
-      (p.name + ' ' + p.category + ' ' + p.patch.wave).toLowerCase().includes(query.trim().toLowerCase())
-  )
+  const terms = query.trim().toLowerCase().split(/\s+/)
+  const options = all.filter(p => {
+    if (filter !== 'All' && p.category !== filter && !(filter === 'Favorites' && favorite(p)))
+      return false
+    const text = [p.name, p.category, p.description, p.patch.wave, p.patch.texture]
+      .join(' ')
+      .toLowerCase()
+    return terms.every(term => text.includes(term))
+  })
+  if (filter === 'Pad') options.sort((a, b) => Number(!!b.patch.texture) - Number(!!a.patch.texture))
+  const preview = s.engine.previewingPreset
+  const previewVisible = options.some(p => p.id === preview)
+  useEffect(() => {
+    if (!previewVisible) s.engine.stopPresetPreview()
+  }, [previewVisible])
+  useEffect(() => {
+    if (list.current) list.current.scrollTop = 0
+  }, [filter, query])
   function choose(p: Preset) {
+    if (addSynth) return s.addTrack('synth', p)
     s.choosePreset(p)
-    if (!s.engine.playing) s.engine.testNote(s.selected, isDrum ? 36 : 60, 0.76)
+    if (s.engine.playing) s.engine.stopPresetPreview()
+    else if (preview !== p.id) s.engine.previewPreset(p, kind)
   }
   function remove(item: Preset) {
     s.ask({
@@ -297,7 +320,7 @@ function PresetDialog() {
           <input
             type="search"
             aria-label="Search presets"
-            placeholder="Search presets"
+            placeholder={isDrum ? 'Search kits' : 'Search sounds or textures'}
             value={query}
             onChange={e => setQuery(e.target.value)}
           />
@@ -315,25 +338,65 @@ function PresetDialog() {
             </button>
           ))}
         </div>
-        <div className="preset-list">
+        <div className="preset-guide">
+          <span>
+            {full ? (
+              'Preview only. All eight tracks are in use.'
+            ) : addSynth ? (
+              'Select a name to add a synth track.'
+            ) : (
+              <>
+                <Play size={11} fill="currentColor" aria-hidden="true" /> Preview · Select a name to load
+              </>
+            )}
+          </span>
+          <span className="mono" aria-live="polite">
+            {options.length} {options.length === 1 ? 'sound' : 'sounds'}
+          </span>
+        </div>
+        <div className="preset-list" ref={list}>
           {options.map(item => {
-            const active = s.track.preset === item.id
+            const active = !addSynth && s.track.preset === item.id
+            const playing = preview === item.id
+            const subtitle = [item.category, item.description ?? item.patch.texture]
+              .filter(Boolean)
+              .join(' · ')
             return (
-              <div key={item.id} className={cx('preset-option', active && 'chosen')}>
+              <div
+                key={item.id}
+                className={cx('preset-option', active && 'chosen', playing && 'previewing')}
+              >
                 <button
                   type="button"
+                  className="option-preview"
+                  aria-label={(playing ? 'Stop preview of ' : 'Preview ') + item.name}
+                  title={playing ? 'Stop preview' : 'Preview ' + item.name}
+                  aria-pressed={playing}
+                  onClick={() =>
+                    playing ? s.engine.stopPresetPreview() : s.engine.previewPreset(item, kind)
+                  }
+                >
+                  {playing ? (
+                    <Square size={13} fill="currentColor" />
+                  ) : (
+                    <Play size={14} fill="currentColor" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  disabled={full}
                   className="preset-option-name"
                   aria-label={'Load ' + item.name}
                   aria-pressed={active}
                   onClick={() => choose(item)}
                   onDoubleClick={dismiss}
                 >
-                  <span className="option-wave">
-                    {isDrum ? <Drum size={18} /> : <WaveIcon wave={item.patch.wave} width={21} />}
-                  </span>
                   <span className="option-text">
                     <b className="truncate">{item.name}</b>
-                    <small>{item.category}</small>
+                    <small title={subtitle}>
+                      {isDrum ? <Drum size={13} /> : <WaveIcon wave={item.patch.wave} width={14} />}
+                      <span className="truncate">{subtitle}</span>
+                    </small>
                   </span>
                   {active && <Check className="preset-check" size={16} />}
                 </button>
@@ -367,7 +430,7 @@ function PresetDialog() {
         </div>
       </div>
       <div className="dialog-actions">
-        {!isDrum && (
+        {!isDrum && !addSynth && (
           <>
             <button
               className="secondary"
@@ -785,7 +848,7 @@ export function Dialogs() {
     case 'export':
       return <ExportDialog />
     case 'presets':
-      return <PresetDialog />
+      return <PresetDialog key={s.presetCategory} />
     case 'new':
       return <NewProject />
     case 'projects':

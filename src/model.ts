@@ -1,21 +1,24 @@
+import { padPresets } from './pad-presets.ts'
+import type { TextureSettings } from './textures.ts'
 import type { Effects } from './effects.ts'
 // All note times are expressed in sixteenth notes. Audio time is derived from the
 // project tempo so edits, recording, MIDI files and offline bounces share one grid.
 export type Wave = 'sine' | 'triangle' | 'sawtooth' | 'square'
 export type Filter = 'lowpass' | 'highpass' | 'bandpass'
-export type SynthPatch = Effects & {
-  wave: Wave
-  tune: number
-  detune: number
-  filter: Filter
-  cutoff: number
-  resonance: number
-  attack: number
-  decay: number
-  sustain: number
-  release: number
-  poly: boolean
-}
+export type SynthPatch = Effects &
+  TextureSettings & {
+    wave: Wave
+    tune: number
+    detune: number
+    filter: Filter
+    cutoff: number
+    resonance: number
+    attack: number
+    decay: number
+    sustain: number
+    release: number
+    poly: boolean
+  }
 export type PatchKey = keyof Pick<
   SynthPatch,
   | 'tune'
@@ -34,6 +37,7 @@ export type Preset = {
   id: string
   name: string
   category: string
+  description?: string
   patch: SynthPatch
 }
 export type Note = {
@@ -229,11 +233,17 @@ export const INITIAL_PATCH: SynthPatch = {
   chorus: 36,
   fx: true,
 }
-function preset(id: string, name: string, category: string, values: Partial<SynthPatch>): Preset {
-  return { id, name, category, patch: { ...INITIAL_PATCH, ...values } }
+function preset(
+  id: string,
+  name: string,
+  category: string,
+  values: Partial<SynthPatch>,
+  description?: string
+): Preset {
+  return { id, name, category, description, patch: { ...INITIAL_PATCH, ...values } }
 }
 export const PRESETS: Preset[] = [
-  preset('solar', 'Solar Drift', 'Pad', {}),
+  preset('solar', 'Solar Drift', 'Pad', {}, 'Warm triangle'),
   preset('glass', 'Glass Harbor', 'Keys', {
     wave: 'sine',
     detune: 5,
@@ -245,19 +255,25 @@ export const PRESETS: Preset[] = [
     delay: 36,
     chorus: 16,
   }),
-  preset('horizon', 'Pale Horizon', 'Pad', {
-    wave: 'sawtooth',
-    detune: 17,
-    cutoff: 960,
-    resonance: 16,
-    attack: 0.58,
-    decay: 1.2,
-    sustain: 76,
-    release: 3.65,
-    reverb: 62,
-    delay: 12,
-    chorus: 58,
-  }),
+  preset(
+    'horizon',
+    'Pale Horizon',
+    'Pad',
+    {
+      wave: 'sawtooth',
+      detune: 17,
+      cutoff: 960,
+      resonance: 16,
+      attack: 0.58,
+      decay: 1.2,
+      sustain: 76,
+      release: 3.65,
+      reverb: 62,
+      delay: 12,
+      chorus: 58,
+    },
+    'Mellow saw'
+  ),
   preset('bloom', 'Soft Bloom', 'Pluck', {
     wave: 'triangle',
     detune: 6,
@@ -310,19 +326,25 @@ export const PRESETS: Preset[] = [
     delay: 9,
     chorus: 38,
   }),
-  preset('mist', 'Violet Mist', 'Pad', {
-    wave: 'sine',
-    detune: 23,
-    cutoff: 5700,
-    resonance: 18,
-    attack: 1.2,
-    decay: 2.8,
-    sustain: 86,
-    release: 6.2,
-    reverb: 78,
-    delay: 46,
-    chorus: 62,
-  }),
+  preset(
+    'mist',
+    'Violet Mist',
+    'Pad',
+    {
+      wave: 'sine',
+      detune: 23,
+      cutoff: 5700,
+      resonance: 18,
+      attack: 1.2,
+      decay: 2.8,
+      sustain: 86,
+      release: 6.2,
+      reverb: 78,
+      delay: 46,
+      chorus: 62,
+    },
+    'Slow sine swell'
+  ),
   preset('prism', 'Prism Rain', 'Pluck', {
     wave: 'square',
     detune: 10,
@@ -364,20 +386,26 @@ export const PRESETS: Preset[] = [
     chorus: 10,
     poly: false,
   }),
-  preset('cloud', 'Cloud Atlas', 'Pad', {
-    wave: 'triangle',
-    detune: 22,
-    filter: 'highpass',
-    cutoff: 220,
-    resonance: 9,
-    attack: 0.82,
-    decay: 1.6,
-    sustain: 82,
-    release: 5.1,
-    reverb: 68,
-    delay: 22,
-    chorus: 64,
-  }),
+  preset(
+    'cloud',
+    'Cloud Atlas',
+    'Pad',
+    {
+      wave: 'triangle',
+      detune: 22,
+      filter: 'highpass',
+      cutoff: 220,
+      resonance: 9,
+      attack: 0.82,
+      decay: 1.6,
+      sustain: 82,
+      release: 5.1,
+      reverb: 68,
+      delay: 22,
+      chorus: 64,
+    },
+    'Airy chorus'
+  ),
   preset('felt', 'Felt Piano', 'Keys', {
     wave: 'triangle',
     detune: 3,
@@ -432,6 +460,7 @@ export const PRESETS: Preset[] = [
     delay: 58,
     chorus: 16,
   }),
+  ...padPresets(INITIAL_PATCH),
 ]
 export const KITS: Preset[] = [
   preset('kit1', 'Dune Kit', 'Drums', {

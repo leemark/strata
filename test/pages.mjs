@@ -43,6 +43,7 @@ try {
     'midi',
     'controllers',
     'pad-play',
+    'pad-sounds',
     'session',
     'session-input',
     'effects',

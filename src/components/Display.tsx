@@ -3,6 +3,7 @@ import {
   Activity,
   AudioLines,
   ChartNoAxesColumnIncreasing,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Heart,
@@ -268,9 +269,24 @@ export function Display() {
         <div className="readout">
           <div className="preset-id mono">
             <span className="preset-light" /> {index < 0 ? '—' : pad2(index + 1).padStart(3, '0')}{' '}
-            <b>/</b> {item.category}
+            <b>/</b>
+            <button
+              type="button"
+              className="preset-category mono"
+              title={'Browse ' + item.category + ' presets'}
+              aria-label={'Browse ' + item.category + ' presets'}
+              onClick={() => s.show('presets', item.category)}
+            >
+              {item.category} <ChevronDown size={12} />
+            </button>
           </div>
-          <button className="patch-name" onClick={() => s.show('presets')} title="Browse presets">
+          <button
+            className="patch-name"
+            aria-label={item.name}
+            aria-description={s.modified ? 'Modified preset' : undefined}
+            onClick={() => s.show('presets')}
+            title="Browse presets"
+          >
             {item.name}
             {s.modified && <sup title="Modified">•</sup>}
           </button>

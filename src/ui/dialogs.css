@@ -311,6 +311,24 @@ body:has(dialog[open]) {
   color: white;
   background: #2e2f2b;
 }
+.preset-guide {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 1px 2px -8px;
+  color: #5f6059;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.preset-guide svg {
+  vertical-align: -1px;
+  margin: 0 1px;
+}
+.preset-guide .mono {
+  font-size: 11px;
+}
 .preset-list {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -342,8 +360,14 @@ body:has(dialog[open]) {
   flex: 1;
   gap: 12px;
 }
+.preset-option {
+  padding-left: 11px;
+  gap: 3px;
+}
 .preset-option-name {
-  height: 65px;
+  height: 62px;
+  padding-left: 9px;
+  gap: 6px;
 }
 .preset-option-name svg {
   flex-shrink: 0;
@@ -361,20 +385,32 @@ body:has(dialog[open]) {
 .preset-option .preset-check {
   margin-left: auto;
 }
-.option-wave {
-  color: #5f605b;
-  background: #eae9e2;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.option-preview {
+  color: #51534d;
+  background: #eeede7;
+  border: 1px solid #e2e1d9;
   width: 35px;
   height: 35px;
   flex: none;
-  border-radius: 7px;
+  border-radius: 50%;
 }
-.chosen .option-wave {
-  color: #ed551b;
-  background: #ffdbcb;
+.option-preview:not([aria-pressed='true']) svg {
+  transform: translateX(1px);
+}
+.option-preview:hover,
+.chosen .option-preview {
+  color: var(--accent-ink);
+  border-color: #ffceba;
+  background: #ffe0d0;
+}
+.preset-option.previewing {
+  border-color: #f77940;
+}
+.preset-option.previewing .option-preview {
+  color: white;
+  background: var(--accent);
+  border-color: #f75119;
+  box-shadow: 0 0 0 3px #ff5c2021;
 }
 .option-text {
   display: flex;
@@ -384,7 +420,25 @@ body:has(dialog[open]) {
   gap: 4px;
 }
 .option-text small {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  max-width: 100%;
   font-size: 11px;
+}
+.option-text small svg {
+  color: #807f75;
+}
+.preset-dialog .preset-list {
+  max-height: clamp(135px, min(46svh, 100svh - 353px), 473px);
+}
+@media (max-width: 600px) {
+  .preset-dialog .preset-list {
+    max-height: clamp(135px, 100svh - 380px, 540px);
+  }
+  .preset-guide {
+    font-size: 11px;
+  }
 }
 .no-results {
   grid-column: 1/-1;
@@ -518,5 +572,18 @@ body:has(dialog[open]) {
   }
   .dialog-body .fine {
     font-size: 12px;
+  }
+}
+
+@media (max-width: 365px) {
+  .preset-dialog .dialog-actions button svg {
+    display: none;
+  }
+  .preset-dialog .dialog-actions button {
+    padding-inline: 7px;
+  }
+  .preset-guide,
+  .preset-guide .mono {
+    font-size: 10.5px;
   }
 }

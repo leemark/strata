@@ -15,7 +15,17 @@ function adjust(ctx: BaseAudioContext, init: boolean) {
 
 // Each duration uses one decorrelated stereo response per summing bus, shared
 // between tracks. Delay, pre-delay, damping and send levels remain independent.
+// Isolated preset previews need fresh convolution state but can reuse the
+// same read-only impulse as the track and master buses.
+const impulses = new WeakMap<BaseAudioContext, Map<number, AudioBuffer>>()
 function impulse(ctx: BaseAudioContext, duration: number) {
+  let cache = impulses.get(ctx)
+  if (!cache) {
+    cache = new Map()
+    impulses.set(ctx, cache)
+  }
+  const existing = cache.get(duration)
+  if (existing) return existing
   const n = Math.ceil(ctx.sampleRate * duration)
   const buffer = ctx.createBuffer(2, n, ctx.sampleRate)
   let seed = 9635
@@ -34,6 +44,7 @@ function impulse(ctx: BaseAudioContext, duration: number) {
     for (const ms of [21, 33, 52, 72, 105])
       d[Math.round((ms + ch * 2) * 0.001 * ctx.sampleRate)] += 1.4 * noise()
   }
+  cache.set(duration, buffer)
   return buffer
 }
 

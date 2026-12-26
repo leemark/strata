@@ -153,6 +153,16 @@
   font-size: clamp(11px, 0.9vw, 13px);
   line-height: 1;
 }
+.preset-category {
+  text-transform: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  gap: 4px;
+  min-height: 23px;
+}
+.preset-category:hover {
+  color: #ffb48e;
+}
 .preset-id b {
   font-size: 11px;
   font-weight: 400;
@@ -177,7 +187,7 @@
   line-height: 1.17;
   letter-spacing: -0.043em;
   font-size: clamp(29px, min(3.05vw, 5.05vh), 49px);
-  margin: clamp(7px, 1.1vh, 13px) 0 clamp(18px, 2.75vh, 30px) -1px;
+  margin: clamp(7px, 1.1vh, 13px) 0 clamp(18px, 2.75vh, 30px);
   font-family: Space, Inter, sans-serif;
   text-shadow: 0 1px 6px #1f1b18;
 }
@@ -1690,5 +1700,82 @@
   }
   .footer {
     font-size: clamp(11.5px, 0.86vw, 13px);
+  }
+}
+
+.texture-button {
+  gap: 6px;
+  height: 100%;
+  min-width: 0;
+}
+.texture-button svg {
+  color: #73756a;
+}
+.texture-button.on svg,
+.texture-button:hover,
+.texture-button:hover svg {
+  color: var(--accent-ink);
+}
+.texture-button.popup-open {
+  background: transparent;
+  color: var(--accent-ink);
+}
+.popup.texture-editor {
+  width: 322px;
+  padding: 12px 15px 16px;
+  --dial-size: 64px;
+}
+.texture-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 9px;
+}
+.texture-head h3 {
+  font:
+    650 17px/1.2 Space,
+    Inter,
+    sans-serif;
+  letter-spacing: -0.035em;
+  margin: 0;
+}
+.texture-choices {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+.texture-choices button {
+  gap: 5px;
+  flex-direction: column;
+  padding: 8px 6px;
+  border-radius: 7px;
+  border: 1px solid #dad9d1;
+  color: var(--ink-2);
+  background: #f4f3ee;
+  font-size: 11.5px;
+  font-weight: 580;
+}
+.texture-choices button:hover {
+  background: #eae9e2;
+}
+.texture-choices button[aria-pressed='true'] {
+  color: #ac3709;
+  border-color: var(--accent);
+  background: #ffede1;
+}
+.texture-knobs {
+  display: flex;
+  justify-content: space-around;
+  gap: 8px;
+  margin: 15px 0 13px;
+}
+.texture-editor p {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+@media (max-width: 390px) {
+  .texture-button {
+    gap: 3px;
   }
 }

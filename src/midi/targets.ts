@@ -1,3 +1,5 @@
+import { textureParams, textureValue } from '../textures.ts'
+import type { TextureControl } from '../textures.ts'
 import { controlChange, effectControls, fxControls, resolveEffects, settingsFor } from '../effects.ts'
 import type { FxControl } from '../effects.ts'
 import { clamp, db, modulo, PARAMS, SCENES } from '../model.ts'
@@ -66,7 +68,8 @@ export type Action = keyof typeof switches | ButtonTarget | LaunchTarget
 type RackTarget = `rack-${FxControl}`
 type MixTarget = `${StripId | 'output'}-${'delay' | 'reverb'}`
 type Level = 'volume' | 'pan'
-export type Target = PatchKey | Action | keyof typeof continuous | StripTarget | RackTarget | MixTarget
+export type Target =
+  PatchKey | TextureControl | Action | keyof typeof continuous | StripTarget | RackTarget | MixTarget
 export function rackEncoder(s: Studio, index: number): RackTarget {
   const channel = s.fxChannel ?? s.track
   const time = resolveEffects(settingsFor(channel)).sync ? 'division' : 'milliseconds'
@@ -184,7 +187,7 @@ export function isTarget(t: unknown): t is Target {
   if (t.startsWith('rack-')) return effectControls.includes(t.slice(5) as FxControl)
   if (/^(track[1-8]|sample[1-6]|output|rain|ocean|forest|fire|wind|night)-(delay|reverb)$/.test(t))
     return true
-  if ([switches, continuous, PARAMS].some(x => Object.hasOwn(x, t))) return true
+  if ([switches, continuous, PARAMS, textureParams].some(x => Object.hasOwn(x, t))) return true
   const match = /^([a-z]+[0-9]?)-(volume|pan|mute|solo|toggle)$/.exec(t)
   return (
     !!match &&
@@ -210,6 +213,7 @@ export function titleFor(t: Target, s?: Studio) {
   }
   if (t.startsWith('rack-')) return fxControls[t.slice(5) as FxControl].label
   if (isAction(t) && !stripButton(t)) return switches[t]
+  if (Object.hasOwn(textureParams, t)) return 'Texture ' + textureParams[t as TextureControl].label
   if (Object.hasOwn(PARAMS, t)) return PARAMS[t as PatchKey].label
   if (Object.hasOwn(continuous, t)) return continuous[t as keyof typeof continuous]
   const [code, field] = t.split('-')
@@ -269,6 +273,23 @@ export function targetValue(s: Studio, t: Target, track: Track): Value | undefin
       value,
       format: spec.format,
       write: n => s.effects(strip, controlChange(key, n), group),
+    }
+  }
+  if (Object.hasOwn(textureParams, t)) {
+    if (track.kind !== 'synth' || !track.patch.texture) return
+    const key = t as TextureControl
+    return {
+      info: textureParams[key],
+      value: textureValue(track.patch, key),
+      format: textureParams[key].format,
+      write: n =>
+        s.trackEdit(
+          v => {
+            v.patch[key] = n
+          },
+          group,
+          track.id
+        ),
     }
   }
   if (Object.hasOwn(PARAMS, t)) {

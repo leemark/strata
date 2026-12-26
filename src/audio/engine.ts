@@ -1,5 +1,6 @@
+import { previewPreset } from './preset-preview.ts'
 import { DRUMS, MAX_PITCH, MIN_PITCH, clamp, modulo, stepTime, steps, swayed } from '../model.ts'
-import type { Project, Track, LayerId } from '../model.ts'
+import type { Project, Track, LayerId, Preset } from '../model.ts'
 import { Graph, noteDuration } from './graph.ts'
 import type { Voice } from './graph.ts'
 import { decodeFile, loopBuffer, originalFile } from './samples.ts'
@@ -69,6 +70,7 @@ export class Engine {
   private arpIndex = 0
   private generation = 0
   private previewGeneration = 0
+  private cue?: { id: string; stop: () => void }
   private timer?: number
   private scheduled = new Map<string, number>()
   private activity = new Map<string, Voice[]>()
@@ -297,6 +299,7 @@ export class Engine {
     this.hooks.changed()
   }
   pause(reset = false) {
+    this.stopPresetPreview()
     const wasPlaying = this.playing
     this.generation++
     this.previewGeneration++
@@ -711,6 +714,25 @@ export class Engine {
     this.wheels.set(track, { bend, modulation })
     this.graph?.channels.get(track)?.modulate(bend, modulation)
     if (notify) this.hooks.changed()
+  }
+  get previewingPreset() {
+    return this.cue?.id
+  }
+  stopPresetPreview() {
+    if (!this.cue) return
+    this.cue.stop()
+    this.cue = undefined
+    this.hooks.changed()
+  }
+  previewPreset(preset: Preset, kind: Track['kind']) {
+    this.stopPresetPreview()
+    if (!this.unlock() || !this.graph) return
+    const stop = previewPreset(this.graph, preset, kind, this.project.bpm, () => {
+      this.cue = undefined
+      this.hooks.changed()
+    })
+    this.cue = { id: preset.id, stop }
+    this.hooks.changed()
   }
   testNote(track: string, pitch: number, vel = 0.7) {
     if (!this.unlock()) return

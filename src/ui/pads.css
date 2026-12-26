@@ -310,7 +310,7 @@
 }
 .pad-side .patch-name {
   font-size: clamp(26px, min(2.58vw, 4.2vh), 41px);
-  margin: clamp(6px, 1vh, 12px) 0 clamp(10px, 1.75vh, 21px) -1px;
+  margin: clamp(6px, 1vh, 12px) 0 clamp(10px, 1.75vh, 21px);
 }
 .pad-side .terrain {
   left: 5%;

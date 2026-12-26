@@ -1,3 +1,5 @@
+import { harmonics, textureControls, textureParams } from './textures.ts'
+import type { Texture } from './textures.ts'
 import { effectButtons, effectControls, fxControls } from './effects.ts'
 import type { Effects } from './effects.ts'
 import { MAX_FILES, MAX_SAMPLE_BYTES, MAX_SAMPLE_SECONDS, validateSize } from './audio/samples.ts'
@@ -122,7 +124,18 @@ function patch(value: unknown): SynthPatch {
     const info = PARAMS[key]
     knobs[key] = numberIn(data[key], info.min, info.max)
   }
-  return { ...knobs, wave, filter, poly: bool(data.poly), ...readEffects(data) }
+  const result: SynthPatch = { ...knobs, wave, filter, poly: bool(data.poly), ...readEffects(data) }
+  if (data.texture !== undefined) {
+    if (typeof data.texture !== 'string' || !Object.hasOwn(harmonics, data.texture))
+      invalid('Unknown oscillator texture.')
+    result.texture = data.texture as Texture
+  }
+  for (const key of textureControls) {
+    if (data[key] === undefined) continue
+    const { min, max } = textureParams[key]
+    result[key] = numberIn(data[key], min, max)
+  }
+  return result
 }
 function values(data: unknown): Preset {
   const p = obj(data)
