@@ -1,3 +1,5 @@
+import { controlChange, effectControls, fxControls, resolveEffects, settingsFor } from '../effects.ts'
+import type { FxControl } from '../effects.ts'
 import { clamp, db, modulo, PARAMS, SCENES } from '../model.ts'
 import type { PatchKey, Track, SceneId } from '../model.ts'
 import { fromUnit, toUnit } from '../values.ts'
@@ -13,6 +15,8 @@ const switches = {
   showMixer: 'Show mixer',
   showRoll: 'Show sequencer',
   showPads: 'Show pads',
+  showSession: 'Show Session',
+  stopClips: 'Stop all clips',
   showScapes: 'Show soundscapes',
   chords: 'Chord mode',
   drums: 'Drum mode',
@@ -26,6 +30,12 @@ const switches = {
   mute: 'Mute',
   solo: 'Solo',
   fx: 'Effects',
+  showEffects: 'Open channel effects',
+  rackPower: 'Bypass channel effects',
+  rackDelay: 'Delay on / off',
+  rackReverb: 'Reverb on / off',
+  rackSync: 'Delay sync',
+  rackStereo: 'Ping-pong echo',
   previous: 'Previous preset',
   next: 'Next preset',
   trackLeft: 'Previous track',
@@ -49,9 +59,29 @@ const continuous = {
 type ButtonField = 'mute' | 'solo' | 'toggle'
 type StripId = `${'track' | 'sample'}${number}` | SceneId
 type ButtonTarget = `${StripId}-${ButtonField}`
-export type Action = keyof typeof switches | ButtonTarget
+type LaunchTarget = `clip-${number}-${number}` | `scene-${number}` | `stop-${number}`
+const launchAction = (value: string): value is LaunchTarget =>
+  /^(clip-[1-8]-[1-8]|(scene|stop)-[1-8])$/.test(value)
+export type Action = keyof typeof switches | ButtonTarget | LaunchTarget
+type RackTarget = `rack-${FxControl}`
+type MixTarget = `${StripId | 'output'}-${'delay' | 'reverb'}`
 type Level = 'volume' | 'pan'
-export type Target = PatchKey | Action | keyof typeof continuous | StripTarget
+export type Target = PatchKey | Action | keyof typeof continuous | StripTarget | RackTarget | MixTarget
+export function rackEncoder(s: Studio, index: number): RackTarget {
+  const channel = s.fxChannel ?? s.track
+  const time = resolveEffects(settingsFor(channel)).sync ? 'division' : 'milliseconds'
+  const keys: FxControl[] = [
+    'delay',
+    time,
+    'feedback',
+    'echoTone',
+    'reverb',
+    'roomSize',
+    'preDelay',
+    'roomTone',
+  ]
+  return ('rack-' + keys[index]) as RackTarget
+}
 type StripTarget = `${StripId}-${Level}`
 
 export const macros: Record<Track['kind'], Target[]> = {
@@ -70,7 +100,7 @@ const pushButtons: Record<number, Target> = {
   46: 'trackLeft',
   47: 'trackRight',
   50: 'notes',
-  51: 'steps',
+  51: 'showSession',
   54: 'octaveDown',
   55: 'octaveUp',
   60: 'mute',
@@ -91,7 +121,7 @@ const classicButtons: Record<number, Target> = {
   105: 'octaveDown',
   106: 'previous',
   107: 'next',
-  108: 'steps',
+  108: 'showSession',
   109: 'notes',
   110: 'chords',
   111: 'showMixer',
@@ -101,6 +131,8 @@ const mk2Buttons: Record<number, Target> = {
   92: 'octaveDown',
   93: 'previous',
   94: 'next',
+  95: 'showSession',
+  96: 'notes',
   ...classicButtons,
 }
 const launchkeyButtons: Record<number, Target> = {
@@ -144,9 +176,14 @@ export function standard(
   return general[cc]
 }
 const stripButton = (t: Target): t is ButtonTarget => /-(mute|solo|toggle)$/.test(t)
-export const isAction = (t: Target): t is Action => Object.hasOwn(switches, t) || stripButton(t)
+export const isAction = (t: Target): t is Action =>
+  Object.hasOwn(switches, t) || stripButton(t) || launchAction(t)
 export function isTarget(t: unknown): t is Target {
   if (typeof t !== 'string') return false
+  if (launchAction(t)) return true
+  if (t.startsWith('rack-')) return effectControls.includes(t.slice(5) as FxControl)
+  if (/^(track[1-8]|sample[1-6]|output|rain|ocean|forest|fire|wind|night)-(delay|reverb)$/.test(t))
+    return true
   if ([switches, continuous, PARAMS].some(x => Object.hasOwn(x, t))) return true
   const match = /^([a-z]+[0-9]?)-(volume|pan|mute|solo|toggle)$/.exec(t)
   return (
@@ -165,20 +202,33 @@ function destination(s: Studio, t: Target) {
   return { strip, prop: prop as Level | ButtonField }
 }
 export function titleFor(t: Target, s?: Studio) {
+  if (launchAction(t)) {
+    const [kind, col, row] = t.split('-')
+    if (kind === 'scene') return 'Launch scene ' + col
+    const title = s?.p.tracks[Number(col) - 1]?.name ?? 'Track ' + col
+    return kind === 'stop' ? 'Stop clips · ' + title : title + ' · Slot ' + row
+  }
+  if (t.startsWith('rack-')) return fxControls[t.slice(5) as FxControl].label
   if (isAction(t) && !stripButton(t)) return switches[t]
   if (Object.hasOwn(PARAMS, t)) return PARAMS[t as PatchKey].label
   if (Object.hasOwn(continuous, t)) return continuous[t as keyof typeof continuous]
   const [code, field] = t.split('-')
   const strip = s && destination(s, t).strip
   const name =
-    strip && 'name' in strip
-      ? strip.name
-      : (strip?.sample?.name ??
-        SCENES.find(x => x.id === code)?.name ??
-        code.replace('track', 'Track ').replace('sample', 'Sample '))
+    code === 'output'
+      ? 'Master'
+      : strip && 'name' in strip
+        ? strip.name
+        : (strip?.sample?.name ??
+          SCENES.find(x => x.id === code)?.name ??
+          code.replace('track', 'Track ').replace('sample', 'Sample '))
   return field === 'toggle' ? 'Toggle ' + name : name + ' ' + field
 }
-export function mixerTarget(s: Studio, id: string | undefined, level: Level | ButtonField): Target {
+export function mixerTarget(
+  s: Studio,
+  id: string | undefined,
+  level: Level | ButtonField | 'delay' | 'reverb'
+): Target {
   if (!id) return 'master'
   const track = s.p.tracks.findIndex(t => t.id === id)
   if (track >= 0) return ('track' + (track + 1) + '-' + level) as Target
@@ -197,6 +247,30 @@ type Value = {
 export function targetValue(s: Studio, t: Target, track: Track): Value | undefined {
   const group = 'midi-' + t
   if (isAction(t)) return
+  if (t === 'delay' || t === 'reverb') {
+    const spec = fxControls[t]
+    return {
+      info: spec,
+      value: track.patch[t],
+      format: spec.format,
+      write: n => s.effects(track, controlChange(t, n), group),
+    }
+  }
+  if (t.startsWith('rack-') || t.endsWith('-delay') || t.endsWith('-reverb')) {
+    const [which, field] = t.split('-')
+    const strip =
+      which === 'rack' ? (s.fxChannel ?? track) : which === 'output' ? s.p : destination(s, t).strip
+    if (!strip) return
+    const key = field as FxControl
+    const spec = fxControls[key],
+      value = resolveEffects(settingsFor(strip))[key]
+    return {
+      info: spec,
+      value,
+      format: spec.format,
+      write: n => s.effects(strip, controlChange(key, n), group),
+    }
+  }
   if (Object.hasOwn(PARAMS, t)) {
     const key = t as PatchKey
     return {
@@ -274,8 +348,17 @@ export function moveControl(value: Value, raw: number, relative: boolean, target
   value.write(Number(next.toFixed(6)))
   return next
 }
-export function switchControl(s: Studio, action: Action, track: Track) {
+export function switchControl(s: Studio, action: Action, track: Track, input?: string) {
   const e = s.engine
+  if (launchAction(action)) {
+    const [kind, col, row] = action.split('-')
+    if (kind !== 'stop' && !s.launcher.clipSurface) s.switchTo('Session')
+    if (kind === 'scene') return s.launcher.launchScene(Number(col) - 1)
+    const t = s.p.tracks[Number(col) - 1]
+    if (!t) return
+    if (kind === 'stop') return s.launcher.stopTrack(t)
+    return s.launcher.trigger(t, Number(row) - 1, input)
+  }
   if (
     ['steps', 'notes', 'layout', 'showSynth', 'showPads', 'showRoll'].includes(action) &&
     track.id !== s.selected
@@ -301,6 +384,30 @@ export function switchControl(s: Studio, action: Action, track: Track) {
     return
   }
   switch (action) {
+    case 'showEffects':
+      if (s.view !== 'Session' && s.view !== 'Mixer') s.switchTo('Mixer')
+      s.inspectFx(s.fxChannel ? undefined : track.id)
+      break
+    case 'rackPower':
+    case 'rackDelay':
+    case 'rackReverb':
+    case 'rackSync':
+    case 'rackStereo': {
+      const strip = s.fxChannel ?? track
+      const key = (
+        {
+          rackPower: 'fx',
+          rackDelay: 'delayOn',
+          rackReverb: 'reverbOn',
+          rackSync: 'sync',
+          rackStereo: 'pingPong',
+        } as const
+      )[action]
+      const value = resolveEffects(settingsFor(strip))
+      const module = key === 'delayOn' || key === 'reverbOn'
+      s.effects(strip, module ? { [key]: !(value.fx && value[key]), fx: true } : { [key]: !value[key] })
+      break
+    }
     case 'undo':
       s.undo()
       break
@@ -319,6 +426,12 @@ export function switchControl(s: Studio, action: Action, track: Track) {
     case 'showRoll':
       s.switchTo('Sequencer')
       break
+    case 'showSession':
+      s.switchTo('Session')
+      break
+    case 'stopClips':
+      s.launcher.stopAll()
+      break
     case 'showPads':
       s.switchTo('Pads')
       break
@@ -331,10 +444,10 @@ export function switchControl(s: Studio, action: Action, track: Track) {
       s.play.setMode('Drums')
       break
     case 'play':
-      e.toggle()
+      s.launcher.toggle()
       break
     case 'record':
-      e.setRecording(!e.recording)
+      s.launcher.toggleRecord()
       break
     case 'stop':
       e.stop()

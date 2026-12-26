@@ -1,8 +1,9 @@
+import type { Effects } from './effects.ts'
 // All note times are expressed in sixteenth notes. Audio time is derived from the
 // project tempo so edits, recording, MIDI files and offline bounces share one grid.
 export type Wave = 'sine' | 'triangle' | 'sawtooth' | 'square'
 export type Filter = 'lowpass' | 'highpass' | 'bandpass'
-export type SynthPatch = {
+export type SynthPatch = Effects & {
   wave: Wave
   tune: number
   detune: number
@@ -13,11 +14,7 @@ export type SynthPatch = {
   decay: number
   sustain: number
   release: number
-  reverb: number
-  delay: number
-  chorus: number
   poly: boolean
-  fx: boolean
 }
 export type PatchKey = keyof Pick<
   SynthPatch,
@@ -46,6 +43,16 @@ export type Note = {
   length: number
   velocity: number
 }
+export type ClipAudio = { id: `file-${string}`; size: number; duration: number; peaks: number[] }
+export type Clip = {
+  id: string
+  name: string
+  scene: number
+  bars: number
+  notes: Note[]
+  audio?: ClipAudio
+}
+export const SCENE_COUNT = 8
 export type Strip = {
   volume: number
   pan: number
@@ -60,6 +67,7 @@ export type Track = Strip & {
   preset: string
   patch: SynthPatch
   notes: Note[]
+  clips?: Clip[]
 }
 export const SCENES = [
   { id: 'rain', name: 'Soft Rain', color: '#728996' },
@@ -82,6 +90,7 @@ export type Sample = {
   peaks: number[]
 }
 export type Layer = Strip & {
+  effects?: Effects
   id: LayerId
   sample?: Sample
   enabled: boolean
@@ -98,8 +107,10 @@ export type Project = {
   loop: boolean
   metronome: boolean
   master: number
+  effects?: Effects
   tracks: Track[]
   layers: Layer[]
+  sceneNames?: string[]
 }
 export const TRACK_COLORS = [
   '#f7652a',
@@ -453,7 +464,7 @@ export const KITS: Preset[] = [
 export const factory = (kind: Track['kind']) => (kind === 'drums' ? KITS : PRESETS)
 export const recipe = (id: string) => [...PRESETS, ...KITS].find(x => x.id === id) ?? PRESETS[0]
 export const settingsEqual = (p: SynthPatch, b: SynthPatch) =>
-  (Object.keys(p) as (keyof SynthPatch)[]).every(k => p[k] === b[k])
+  (Object.keys({ ...p, ...b }) as (keyof SynthPatch)[]).every(k => p[k] === b[k])
 export function createTrack(
   index: number,
   kind: Track['kind'] = 'synth',

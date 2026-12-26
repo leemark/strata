@@ -14,6 +14,8 @@ import {
   launchkeyCell,
   launchkeyLights,
   padCell,
+  sessionCell,
+  sceneButton,
   profiles,
   velocity,
   portRole,
@@ -24,6 +26,7 @@ import {
   isTarget,
   moveControl,
   standard,
+  rackEncoder,
   switchControl,
   targetValue,
   titleFor,
@@ -426,6 +429,7 @@ export class MidiHub {
   }
   panic() {
     this.silence()
+    this.s.engine.stop()
     this.s.engine.reset(this.s.p)
     this.s.notify('All sounds stopped')
   }
@@ -501,12 +505,13 @@ export class MidiHub {
     v: number,
     relative: boolean,
     p: DevicePrefs,
-    key: string
+    key: string,
+    input: string
   ) {
     const s = this.s
     const label = titleFor(target, s)
     if (isAction(target)) {
-      if (v > 0) switchControl(s, target, track)
+      if (v > 0) switchControl(s, target, track, input)
       return label
     }
     const value = targetValue(s, target, track)
@@ -579,8 +584,15 @@ export class MidiHub {
     }
     const key = 'midi-' + id + '-' + n
     const assigned = this.assignedTrack(input.id, channel)
+    const grid = gridProfile(profile)
+    const matrix = grid && s.launcher.grid(input.id)
     const drumPad = keyboardPad && p.padAction === 'Drums'
-    let track = drumPad ? s.p.tracks.find(t => t.kind === 'drums') : assigned
+    const taking = grid && !matrix && s.launcher.take?.input === input.id
+    let track = taking
+      ? s.p.tracks.find(t => t.id === s.launcher.take?.track)
+      : drumPad
+        ? s.p.tracks.find(t => t.kind === 'drums')
+        : assigned
     // If the player deliberately hits a drum pad in a blank session, create
     // the kit without moving the Launchkey's keys off the current synth.
     if (
@@ -609,6 +621,99 @@ export class MidiHub {
     if (cmd === 176 && n >= 120) {
       if (n === 120 || n === 121 || n === 123) this.release(id)
       return
+    }
+    if (matrix && (cmd === 160 || cmd === 208)) return
+    const kind = cmd === 176 ? 'cc' : 'note'
+    const mapping = p.assignments.find(m => m.channel === channel && m.kind === kind && m.number === n)
+    if (
+      grid &&
+      s.launcher.clipSurface &&
+      !this.learning &&
+      !mapping &&
+      !this.suspended &&
+      (cmd === 144 || cmd === 176)
+    ) {
+      const side = p.defaults ? sceneButton(profile, cmd, n) : undefined
+      const cell = matrix && cmd === 144 ? sessionCell(profile, n) : undefined
+      if (side !== undefined || cell) {
+        const action = kind + n
+        if (!v) {
+          state.pressed.delete(action)
+          return
+        }
+        if (state.pressed.has(action) || s.dialog) return
+        state.pressed.add(action)
+        const modified =
+          profile === 'push2'
+            ? state.pressed.has('cc49')
+            : state.pressed.has('cc108') || state.pressed.has('cc95')
+        if (side !== undefined) {
+          if (modified) {
+            s.launcher.stopAll()
+            info('Stop all clips')
+          } else if (
+            s.launcher.take?.scene === side &&
+            (!s.launcher.take.input || s.launcher.take.input === input.id)
+          ) {
+            s.launcher.finish()
+            info('Finish loop')
+          } else {
+            s.launcher.launchScene(side)
+            info('Launch scene ' + (side + 1))
+          }
+        } else if (cell) {
+          const column = s.p.tracks[cell.column]
+          if (!column) {
+            info('No track in column ' + (cell.column + 1), v, true)
+            return
+          }
+          if (profile === 'push2' && state.pressed.has('cc48')) {
+            s.launcher.select(column, cell.row)
+            info('Selected ' + column.name + ' · Scene ' + (cell.row + 1))
+          } else if (modified) {
+            s.launcher.stopTrack(column)
+            info('Stop · ' + column.name)
+          } else {
+            s.launcher.trigger(column, cell.row, input.id)
+            info(column.name + ' · Scene ' + (cell.row + 1))
+          }
+        }
+        return
+      }
+    }
+    if (
+      grid &&
+      s.launcher.clipSurface &&
+      cmd === 176 &&
+      p.defaults &&
+      !mapping &&
+      v &&
+      !s.dialog &&
+      !this.learning &&
+      !this.suspended
+    ) {
+      const push = profile === 'push2'
+      const shifted = state.pressed.has(push ? 'cc49' : 'cc108') || (!push && state.pressed.has('cc95'))
+      if ((push && n === 90) || (!push && shifted && [106, 107, 93, 94].includes(n))) {
+        s.launcher.changeLength((push ? shifted : n === 106 || n === 93) ? -1 : 1)
+        info('Loop length · ' + s.launcher.settings.bars)
+        return
+      }
+      if (push && n === 87) {
+        s.launcher.newRecording(input.id)
+        info('New clip')
+        return
+      }
+      if (push && n === 88 && !s.launcher.busy) {
+        s.launcher.copy(s.track, s.launcher.row)
+        info('Duplicate clip')
+        return
+      }
+      if (push && n === 86 && shifted) {
+        s.launcher.toggleCountIn()
+        info('Count-in')
+        return
+      }
     }
     if (!track) {
       info(drumPad ? 'Add a drum track for the pads' : 'No track on channel ' + channel, v, true)
@@ -648,7 +753,6 @@ export class MidiHub {
       info(v >= 64 ? 'Sustain on' : 'Sustain off')
       return
     }
-    const kind = cmd === 176 ? 'cc' : 'note'
     if (kind === 'note' && gridProfile(profile) && padCell(profile, n) === undefined) {
       if (profile === 'push2' && n <= 10) return
       // Allow explicit button learning on side keys without playing them as notes.
@@ -670,7 +774,7 @@ export class MidiHub {
       info(this.learned)
       return
     }
-    const mapping = p.assignments.find(m => m.channel === channel && m.kind === kind && m.number === n)
+    if (matrix && this.learning && kind === 'note') return
     if (cmd === 176 && n === 1 && !mapping) {
       this.rotate(id, track, undefined, v / 127)
       info('Modulation ' + Math.round((v / 127) * 100) + '%')
@@ -681,22 +785,61 @@ export class MidiHub {
       (p.defaults && cmd === 176 ? standard(profile, track.kind, n, channel) : undefined)
     if (!mapping && profile === 'push2' && target === 'undo' && state.pressed.has('cc49'))
       target = 'redo'
+    if (!mapping && p.defaults && cmd === 176 && s.fxChannel) {
+      if (profile === 'push2' && n >= 71 && n <= 78) target = rackEncoder(s, n - 71)
+      if (profile === 'launchkey' && n >= 21 && n <= 28) target = rackEncoder(s, n - 21)
+    }
+    if (!mapping && profile === 'push2' && state.pressed.has('cc49')) {
+      if (target === 'showSynth') target = 'showEffects'
+      if (target === 'showSession') target = 'steps'
+      if (target === 'stop') target = 'stopClips'
+    }
+    if (
+      !mapping &&
+      grid &&
+      profile !== 'push2' &&
+      target === 'notes' &&
+      (state.pressed.has('cc108') || state.pressed.has('cc95'))
+    )
+      target = 'steps'
     if (target) {
       if (isAction(target) && (v === 0 || already || (s.dialog !== null && s.dialog !== 'visual')))
         return
       if (this.learning) return
+      if (target === 'showSession' && grid) {
+        s.switchTo('Session')
+        s.launcher.gridMode(input.id, true)
+        info('Session · launch clips')
+        return
+      }
+      if (target === 'notes' && grid && s.launcher.clipSurface) {
+        s.launcher.gridMode(input.id, false)
+        info('Session · play notes')
+        return
+      }
+      if (target === 'record' && grid && s.launcher.inSession) {
+        s.launcher.toggleRecord(input.id)
+        info('Session · record')
+        return
+      }
       const description = this.control(
         target,
         track,
         v,
         mapping?.relative ?? isEncoder(profile, n),
         p,
-        id + actionKey + '-' + track.id
+        id + actionKey + '-' + track.id,
+        input.id
       )
       info(description)
       return
     }
     if (cmd === 176) {
+      if (profile === 'push2' && s.launcher.clipSurface && n >= 102 && n <= 109 && p.defaults) {
+        const t = s.p.tracks[n - 102]
+        if (t && v && !already && !s.dialog && !this.learning) s.launcher.stopTrack(t)
+        return
+      }
       if (
         profile === 'push2' &&
         p.defaults &&

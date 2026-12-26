@@ -12,6 +12,7 @@ import {
   Scissors,
   RotateCcw,
   Settings2,
+  SlidersHorizontal,
   Square,
   Volume1,
   Volume2,
@@ -35,6 +36,7 @@ function setMix(layers: Partial<Record<SceneId, number>>) {
     p.layers = [
       ...SCENES.map(({ id }) => ({
         ...newLayer(id),
+        effects: p.layers.find(item => item.id === id)?.effects,
         enabled: !!layers[id],
         volume: layers[id] ?? 0.48,
       })),
@@ -94,6 +96,19 @@ function LayerControls({ layer, close }: { layer: Layer; close: () => void }) {
         value={layer.rate}
         change={rate => s.layerEdit(id, { rate }, 'rate')}
       />
+      {layer.enabled && (
+        <button
+          className="secondary block layer-fx"
+          onClick={() => {
+            close()
+            s.switchTo('Mixer')
+            s.inspectFx(id)
+          }}
+        >
+          <SlidersHorizontal size={14} />
+          Edit effects in Mixer
+        </button>
+      )}
       <button
         className="secondary block"
         onClick={() => s.layerEdit(id, { rate: 1, tone: 16000, pan: 0 })}

@@ -1,3 +1,4 @@
+import { SpaceEffects, RoomBank } from './effects.ts'
 import { audible, clamp, hasSolo, midiHz, stepTime, swayed } from '../model.ts'
 import type { Layer, Note, Project, LayerId, SynthPatch, Track, Wave } from '../model.ts'
 
@@ -24,24 +25,6 @@ function rng(seed: number) {
     seed = (Math.imul(seed, 1664525) + 1013904223) | 0
     return seed / 2147483648
   }
-}
-// A decorrelated stereo room response with early reflections and a dark tail.
-function impulse(ctx: Ctx) {
-  const n = Math.ceil(ctx.sampleRate * 3.6)
-  const buffer = ctx.createBuffer(2, n, ctx.sampleRate)
-  const noise = rng(9635)
-  for (let ch = 0; ch < 2; ch++) {
-    const d = buffer.getChannelData(ch)
-    let last = 0
-    for (let i = 0; i < n; i++) {
-      const t = i / ctx.sampleRate
-      last = last * 0.52 + noise() * 0.48
-      d[i] = last * Math.min(1, t * 36) * Math.pow(1 - i / n, 3.7)
-    }
-    for (const ms of [21, 33, 52, 72, 105])
-      d[Math.round((ms + ch * 2) * 0.001 * ctx.sampleRate)] += 1.4 * noise()
-  }
-  return buffer
 }
 function whiteNoise(ctx: Ctx) {
   const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 2), ctx.sampleRate)
@@ -268,7 +251,7 @@ function drumVoice(
 }
 
 // One synth or drum strip. Tone shaping, chorus and tempo delay are per strip.
-// A single convolution return is shared by all the strips.
+// Time effects accept both instrument voices and unfiltered audio clips.
 export class Channel {
   ctx: Ctx
   input: BiquadFilterNode
@@ -284,15 +267,12 @@ export class Channel {
   depth: GainNode
   chorus: OscillatorNode
   wet: GainNode
-  echo: DelayNode
-  feedback: GainNode
-  echoLevel: GainNode
-  room: GainNode
+  effects: SpaceEffects
   constructor(
     ctx: Ctx,
     track: Track,
     bus: AudioNode,
-    room: AudioNode,
+    rooms: RoomBank,
     noise: AudioBuffer,
     withMeters: boolean
   ) {
@@ -303,14 +283,15 @@ export class Channel {
     this.input = ctx.createBiquadFilter()
     this.fader = gain(ctx)
     this.pan = ctx.createStereoPanner()
-    this.input.connect(this.pan)
+    this.effects = new SpaceEffects(ctx, rooms)
+    this.input.connect(this.effects.input)
+    this.effects.output.connect(this.pan)
     this.pan.connect(this.fader).connect(bus)
     if (withMeters) {
       this.monitor = analyser(ctx)
       this.fader.connect(this.monitor)
     }
-    this.room = gain(ctx)
-    this.fader.connect(this.room).connect(room)
+    this.fader.connect(this.effects.roomSend)
 
     this.vibrato = ctx.createOscillator()
     this.vibrato.frequency.value = 5.15
@@ -327,17 +308,10 @@ export class Channel {
       const pos = ctx.createStereoPanner()
       pos.pan.value = dir * 0.89
       this.chorus.connect(gain(ctx, 0.0032 * dir)).connect(lag.delayTime)
-      this.input.connect(lag).connect(pos).connect(this.wet)
+      this.effects.input.connect(lag).connect(pos).connect(this.wet)
     }
     this.wet.connect(this.pan)
     this.chorus.start()
-    this.echo = ctx.createDelay(2)
-    this.echoLevel = gain(ctx)
-    this.feedback = gain(ctx)
-    const damping = ctx.createBiquadFilter()
-    damping.frequency.value = 3350
-    this.input.connect(this.echo).connect(damping).connect(this.feedback).connect(this.echo)
-    damping.connect(this.echoLevel).connect(this.pan)
   }
 
   apply(track: Track, bpm: number, solo: boolean, init = false) {
@@ -356,10 +330,7 @@ export class Channel {
       init
     )
     set(this.wet.gain, p.fx ? p.chorus * 0.004 : 0, t, init)
-    set(this.echo.delayTime, 45 / bpm, t, init, 0.08)
-    set(this.echoLevel.gain, p.fx ? p.delay * 0.006 : 0, t, init)
-    set(this.feedback.gain, p.fx ? 0.18 + p.delay * 0.0043 : 0, t, init)
-    set(this.room.gain, p.fx ? p.reverb * 0.015 : 0, t, init)
+    this.effects.apply(p, bpm, init)
     if (
       old.wave !== p.wave ||
       old.tune !== p.tune ||
@@ -416,7 +387,7 @@ export class Channel {
     this.cancel()
     this.chorus.stop()
     this.vibrato.stop()
-    this.feedback.disconnect()
+    this.effects.dispose()
     this.fader.disconnect()
     this.depth.disconnect()
   }
@@ -428,11 +399,14 @@ export class Ambience {
   tone: BiquadFilterNode
   panner: StereoPannerNode
   level: GainNode
+  effects: SpaceEffects
   monitor?: AnalyserNode
   constructor(
     ctx: Ctx,
     buffer: AudioBuffer,
     bus: AudioNode,
+    rooms: RoomBank,
+    bpm: number,
     layer: Layer,
     solo: boolean,
     start: number,
@@ -447,16 +421,23 @@ export class Ambience {
     this.tone = ctx.createBiquadFilter()
     this.tone.Q.value = -2
     this.level = gain(ctx, 0)
-    this.source.connect(this.tone).connect(this.panner).connect(this.level).connect(bus)
+    this.effects = new SpaceEffects(ctx, rooms)
+    this.source.connect(this.tone).connect(this.effects.input)
+    this.effects.output.connect(this.panner).connect(this.level).connect(bus)
+    this.level.connect(this.effects.roomSend)
     if (withMeters) {
       this.monitor = analyser(ctx)
       this.level.connect(this.monitor)
     }
-    this.apply(layer, solo, true)
+    this.apply(layer, solo, bpm, true)
     this.source.start(start, (offset * layer.rate) % buffer.duration)
-    this.source.onended = () => this.level.disconnect()
+    this.source.onended = () => {
+      this.effects.dispose()
+      this.level.disconnect()
+    }
   }
-  apply(layer: Layer, solo: boolean, init = false) {
+  apply(layer: Layer, solo: boolean, bpm: number, init = false) {
+    this.effects.apply(layer.effects, bpm, init)
     const t = this.ctx.currentTime
     set(this.level.gain, audible(layer, solo) ? layer.volume : 0, t, false, 0.026)
     set(this.tone.frequency, layer.tone, t, init)
@@ -480,16 +461,16 @@ export class Graph {
   channels = new Map<string, Channel>()
   ambience = new Map<LayerId, Ambience>()
   noise: AudioBuffer
-  room: ConvolverNode
+  rooms: RoomBank
+  masterRooms: RoomBank
+  masterEffects: SpaceEffects
   live: boolean
   constructor(ctx: Ctx, project: Project, live: boolean) {
     this.ctx = ctx
     this.live = live
     this.noise = whiteNoise(ctx)
     this.bus = gain(ctx)
-    this.room = ctx.createConvolver()
-    this.room.buffer = impulse(ctx)
-    this.room.connect(this.bus)
+    this.rooms = new RoomBank(this.bus)
     this.master = gain(ctx, project.master)
     const dc = ctx.createBiquadFilter()
     dc.type = 'highpass'
@@ -502,7 +483,11 @@ export class Graph {
     limit.attack.value = 0.002
     limit.release.value = 0.17
     this.output = limit
-    this.bus.connect(dc).connect(this.master).connect(limit).connect(ctx.destination)
+    this.masterRooms = new RoomBank(dc)
+    this.masterEffects = new SpaceEffects(ctx, this.masterRooms)
+    this.bus.connect(this.masterEffects.input)
+    this.masterEffects.output.connect(this.masterEffects.roomSend)
+    this.masterEffects.output.connect(dc).connect(this.master).connect(limit).connect(ctx.destination)
     if (live) {
       const split = ctx.createChannelSplitter(2)
       this.spectrum = analyser(ctx, 2048)
@@ -521,6 +506,8 @@ export class Graph {
     const old = this.applied
     const mixChanged = !old || solo !== hasSolo(old)
     this.applied = project
+    if (old?.bpm !== project.bpm || old?.effects !== project.effects)
+      this.masterEffects.apply(project.effects, project.bpm, !old)
     if (old?.master !== project.master) set(this.master.gain, project.master, this.ctx.currentTime)
     for (const [id, channel] of this.channels)
       if (!project.tracks.some(t => t.id === id)) {
@@ -529,7 +516,7 @@ export class Graph {
       }
     for (const t of project.tracks) {
       const previous = this.channels.get(t.id)
-      const channel = previous ?? new Channel(this.ctx, t, this.bus, this.room, this.noise, this.live)
+      const channel = previous ?? new Channel(this.ctx, t, this.bus, this.rooms, this.noise, this.live)
       const was = old?.tracks.find(tr => tr.id === t.id)
       if (
         !previous ||
@@ -548,7 +535,8 @@ export class Graph {
       const sound = this.ambience.get(layer.id)
       if (!sound) continue
       if (!layer.enabled) this.stopLayer(layer.id)
-      else if (mixChanged || !old?.layers.includes(layer)) sound.apply(layer, solo)
+      else if (mixChanged || old?.bpm !== project.bpm || !old?.layers.includes(layer))
+        sound.apply(layer, solo, project.bpm)
     }
   }
   startLayer(p: Project, id: LayerId, buffer: AudioBuffer, start: number, offset = 0) {
@@ -556,7 +544,18 @@ export class Graph {
     if (!layer?.enabled || this.ambience.has(id)) return
     this.ambience.set(
       id,
-      new Ambience(this.ctx, buffer, this.bus, layer, hasSolo(p), start, offset, this.live)
+      new Ambience(
+        this.ctx,
+        buffer,
+        this.bus,
+        this.rooms,
+        p.bpm,
+        layer,
+        hasSolo(p),
+        start,
+        offset,
+        this.live
+      )
     )
   }
   stopLayer(id: LayerId, at = this.ctx.currentTime) {
@@ -585,7 +584,9 @@ export class Graph {
     this.stop()
     this.channels.forEach(c => c.dispose())
     this.output.disconnect()
-    this.room.disconnect()
+    this.masterEffects.dispose()
+    this.masterRooms.dispose()
+    this.rooms.dispose()
   }
 }
 

@@ -123,3 +123,27 @@ export function identifyPads(left: number, right: number, hint: Profile): Layout
     return { profile: hint === 'push2' ? 'push2' : 'linear' }
   }
 }
+
+// The session matrix uses the visual top left as track 1, scene 1.
+// Ableton's numbered lanes and Novation's side buttons use different orders.
+export function sessionCell(profile: GridProfile, number: number) {
+  const cell = padCell(profile, number)
+  if (cell === undefined) return
+  return { column: cell % 8, row: 7 - Math.floor(cell / 8) }
+}
+export function sideButton(profile: GridProfile, row: number, portName = '') {
+  if (profile === 'push2') return { status: 176, number: 43 - row }
+  if (profile === 'classic') return { status: 144, number: 8 + row * 16 }
+  if (profile === 'rack') return { status: 144, number: 100 + row }
+  if (profile === 'launchpad') {
+    const mk2 = /mk\s*(?:2\b|ii\b)/i.test(portName) && !/mini/i.test(portName)
+    return { status: mk2 ? 144 : 176, number: 89 - row * 10 }
+  }
+}
+export function sceneButton(profile: GridProfile, cmd: number, n: number) {
+  for (let row = 0; row < 8; row++) {
+    const key = sideButton(profile, row)
+    if (key && key.number === n && (cmd === key.status || (profile === 'launchpad' && cmd === 144)))
+      return row
+  }
+}

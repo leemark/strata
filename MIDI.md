@@ -6,7 +6,7 @@
 
 Connect the controller by USB, open the studio in desktop Chrome or Edge, and press **M → Connect MIDI**. Allow the browser to use MIDI. Click **Open pads** and play. The on-screen pads also work with a mouse or multi-touch, with no controller or permission needed.
 
-**Try this with two controllers.** Set the Push or Launchpad to **Play on → Selected track**, then set the Launchkey to **Play on → 3 · Bass** in the First Light session. Keep its pad action on **Drums**. The grid plays the selected synth, the keyboard stays on bass and the Launchkey pads trigger the kit. Press **R** to record all three parts into separate tracks. Open **Sequencer** to edit the individual notes.
+**Try this with two controllers.** Set the Push or Launchpad to **Play on → Selected track**, then set the Launchkey to **Play on → 3 · Bass** in the First Light session. Keep its pad action on **Drums**. The grid plays the selected synth, the keyboard stays on bass and the Launchkey pads trigger the kit. In Pads, press **R** to record all three parts into separate sequencer tracks. Session records one clip at a time. Open **Sequencer** to edit the individual notes.
 
 **MIDI → Devices** shows all detected inputs. Green indicators mean the input is enabled. The check mark selects the port whose settings you are editing. Play a note to see its channel, raw note number, velocity and destination. Set **Controller layout** manually or select **Identify pads** and tap the two bottom corners from left to right. Matching a known pattern applies that layout. Launchkey identification also sets the pad channel.
 
@@ -28,6 +28,39 @@ Connect the controller by USB, open the studio in desktop Chrome or Edge, and pr
 
 **Snap keys** also moves notes from the typing keyboard, on-screen piano and standard MIDI keys to the nearest pitch in the scale. Equal distances resolve downward. The grid always follows its displayed scale. **Hold** latches notes and **Arpeggiator** cycles through held pitches. Set the arp direction and rate in Synth.
 
+## Session and effects
+
+Open [Session](https://leemark.github.io/strata/#session) or press the controller’s **Session** button. The upper-left pad is the first track’s first slot. Columns are tracks and rows are scenes. Right-edge buttons launch the corresponding row. A filled pad launches or stops one clip. Tap a queued pad again to cancel the launch. Empty slots in a launched row stop those columns.
+
+1. Choose the loop length on screen or with the controls below.
+2. Press an empty pad. When stopped, wait for the four-beat count-in if enabled. During playback, wait for the next bar. For synths and drums, the grid you used switches to the instrument for the take. Play your part. Other grids can keep launching clips.
+3. The take loops and the grid returns to launching. To layer notes, use **… → Overdub notes**. To capture a microphone or interface, set **Input → Mic or interface** on that track first. Use headphones. Audio takes leave the grid in launch mode.
+4. For a two-controller performance, use the pad-mode menu at the bottom of Session to put one controller on **Play instrument** and the other on **Launch clips**. A regular keyboard continues sending notes. Use the on-screen **Session** tab if the controller reserves the hardware button.
+
+When **Pad lights** is enabled, filled pads are lit, playing pads turn green, recording pads turn red and pending changes blink. Exact colors depend on the device. Launchpad User 1 can change the physical layout on some models. Switch the controller back to the matching layout, then choose **Play instrument** in the app.
+
+| Action in Session | Push 2 | Launchpad with Session and User buttons |
+| --- | --- | --- |
+| Launch clips / play instrument | Session / Note | Session / User 1 |
+| Open Steps | Shift + Session | Hold Session and press User 1 |
+| Launch a scene | Right-side button for the row | Right-side button for the row |
+| Stop a track at the next launch boundary | Shift + pad, or upper display button 1–8 | Hold Session and tap a pad |
+| Stop all clips at the next launch boundary | Shift + Stop | Hold Session and press a scene button |
+| Choose a loop length | Fixed Length to advance, Shift + Fixed Length to go back | Hold Session with left / right |
+| Select a slot without triggering it | Select + pad | Open the slot menu |
+| Record in the next empty slot | New | Press an empty pad |
+| Toggle count-in | Shift + Record | Count-in switch on screen |
+| Duplicate the selected clip | Duplicate | Slot menu → Duplicate clip |
+
+Open [Mixer effects](https://leemark.github.io/strata/#effects) with **FX** on a channel strip, **Effects** in Session, **Shift + F**, or **Shift + Device** on Push. Select a channel, soundscape or the master in the rack. The eight Push 2 encoders (CC 71–78) or Launchkey knobs (CC 21–28) then follow the controls from left to right.
+
+| Knobs | 1 / 5 | 2 / 6 | 3 / 7 | 4 / 8 |
+| --- | --- | --- | --- | --- |
+| 1–4 · Delay | Mix | Division or milliseconds | Feedback | Tone |
+| 5–8 · Reverb | Mix | Decay | Pre-delay | Tone |
+
+Keep launching from the grid and scene keys in Mixer while Session plays. Stop and rewind to return to instrument pads in Mixer. Close the rack for normal performance controls. **MIDI Learn** assignments take priority over defaults. Learn a strip knob to keep it assigned to that mixer position, or a rack knob to follow the selected effects channel. Slot, track-stop and scene buttons can also be learned.
+
 ## Controller reference
 
 ### Ableton Push 2
@@ -39,7 +72,7 @@ With Ableton Live closed, use the **Live** port, usually the first MIDI port. If
 | 8×8 pads | Notes 36–99, starting in the bottom-left corner. Encoder touch notes are ignored. |
 | Encoders 1–8 | Cutoff, resonance, attack, release, reverb, delay, chorus and track volume. On a drum track, encoders 3 and 4 control tune and pan. Turn the encoders to move from the existing value. |
 | Tempo, Swing, Master | Project BPM, sixteenth swing and output volume |
-| Note, Layout, Session | Return to playable pads, alternate Notes / Chords, or open Steps. On drums, Layout alternates Drums / Steps. |
+| Note, Layout, Session | Play the instrument, alternate Notes / Chords, or open Session. Shift + Session opens Steps. On drums, Layout alternates Drums / Steps. |
 | Octave and Page arrows | Change pad octave or step page |
 | Lower row under the display | Select tracks 1–8 |
 | Left / right, up / down | Previous / next preset, previous / next track |
@@ -60,7 +93,7 @@ For optional lighting choose the matching **Pad lights** output. The grid and se
 | Launchpad MK2 User 1 | Split drum rack | 36 / 71 |
 | Generic linear 8×8 | Eight notes per row | 36 / 43 |
 
-On the original X–Y layout, up and down change octave, left and right change preset. Session opens Steps, User 1 opens playable pads, User 2 opens Chords and Mixer opens the mix. Use MIDI Learn to assign side buttons to your own actions, such as toggling a soundscape. Newer models can reserve buttons for device modes.
+On the original X–Y layout, up and down change octave, left and right change preset. Session opens the clip grid, User 1 plays the instrument, User 2 opens Chords and Mixer opens the mix. Hold Session and press User 1 to edit steps. Use MIDI Learn to assign side buttons to your own actions, such as toggling a soundscape. Newer models can reserve buttons for device modes.
 
 ### Novation Launchkey
 

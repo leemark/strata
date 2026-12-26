@@ -159,6 +159,9 @@ export function Popup({
   const id = useId()
   const close = () => setOpen(false)
   useLayoutEffect(() => {
+    if (disabled) setOpen(false)
+  }, [disabled])
+  useLayoutEffect(() => {
     if (!open) return
     const a = anchor.current!,
       node = box.current!
@@ -345,6 +348,9 @@ export type KnobProps = Normalized & {
   change: (v: number) => void
   initial: number
   mode?: 'master' | 'mini' | 'normal'
+  caption?: string
+  choices?: string[]
+  units?: string
   bipolar?: boolean
   disabled?: boolean
   hideLabel?: boolean
@@ -392,7 +398,8 @@ export const Knob = memo(function Knob(props: KnobProps) {
   const angle = unit * 270 - 135
   const display = format(value)
   const units =
-    mode === 'master'
+    props.units ??
+    (mode === 'master'
       ? 'dB'
       : mode === 'mini'
         ? '%'
@@ -402,7 +409,7 @@ export const Knob = memo(function Knob(props: KnobProps) {
             ? 's'
             : display.endsWith('%')
               ? '%'
-              : display.slice(-2)
+              : display.slice(-2))
   const typedValue =
     mode === 'master'
       ? value > 0
@@ -458,8 +465,10 @@ export const Knob = memo(function Knob(props: KnobProps) {
       change(next === value ? clamp(value + dir * props.step, props.min, props.max) : next)
     } else if (e.key === 'Home') adjust(0)
     else if (e.key === 'End') adjust(1)
-    else if (e.key === 'Enter') setTyping(true)
-    else if (e.key === 'Backspace') change(initial)
+    else if (e.key === 'Enter') {
+      if (props.choices) e.currentTarget.parentElement?.querySelector('select')?.focus()
+      else setTyping(true)
+    } else if (e.key === 'Backspace') change(initial)
     else return
     e.preventDefault()
     e.stopPropagation()
@@ -502,8 +511,25 @@ export const Knob = memo(function Knob(props: KnobProps) {
           </div>
         </div>
       </div>
-      {!hideLabel && <span className="knob-label">{label}</span>}
-      {typing ? (
+      {!hideLabel && <span className="knob-label">{props.caption ?? label}</span>}
+      {props.choices ? (
+        <select
+          aria-label={label + ' setting'}
+          value={value}
+          className="knob-choices"
+          disabled={disabled}
+          onChange={e => {
+            change(Number(e.target.value))
+            s.finishEdit()
+          }}
+        >
+          {props.choices.map((name, i) => (
+            <option key={name} value={i}>
+              {name}
+            </option>
+          ))}
+        </select>
+      ) : typing ? (
         <label className="knob-edit mono">
           <input
             aria-label={label + ' value'}

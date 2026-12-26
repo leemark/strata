@@ -204,7 +204,9 @@ async function actions() {
   check('Relative encoders, Launchkey pots, octave, tracks, transport, scale lock and chord voicing')
 }
 async function steps() {
+  await cc('push', 49, 127)
   await hit('push', 51)
+  await cc('push', 49, 0)
   assert.equal(await btn('Steps').getAttribute('aria-pressed'), 'true')
   const exists = await pad(1).getAttribute('aria-pressed')
   await on('push', 37)

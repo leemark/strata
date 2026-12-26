@@ -1,3 +1,6 @@
+import { renderMix } from '../effects.ts'
+import { SessionHelp } from './Session.tsx'
+import { clipAt, sceneName, sceneRows, hasScene, renderClips } from '../session/clips.ts'
 import { MidiDialog } from './Midi.tsx'
 import { projectBlob } from '../audio/samples.ts'
 import { useRef, useState, useEffect } from 'react'
@@ -13,6 +16,7 @@ import {
   Keyboard,
   LoaderCircle,
   Music2,
+  Mic,
   Piano,
   Play,
   Plus,
@@ -23,15 +27,7 @@ import {
   Upload,
 } from 'lucide-react'
 import { studio as s } from '../studio.ts'
-import {
-  firstLight,
-  formatClock,
-  hasSolo,
-  audible,
-  newProject,
-  niceFilename,
-  seconds,
-} from '../model.ts'
+import { firstLight, formatClock, newProject, niceFilename } from '../model.ts'
 import type { Preset } from '../model.ts'
 import { download, loadProject, projectList, removeProject, writeMidi } from '../files.ts'
 import { Dialog, cx, IconButton, Switch, WaveIcon } from '../ui/controls.tsx'
@@ -51,6 +47,23 @@ function Cancel() {
 type ExportKind = 'WAV' | 'MIDI' | 'Project'
 function ExportDialog() {
   const [format, setFormat] = useState<ExportKind>('WAV')
+  const clock = s.engine.session
+  const rows = sceneRows.filter(row => hasScene(s.p, row))
+  const current = clock.snapshot(s.p)
+  const [source, setSource] = useState(
+    s.launcher.exportRow !== undefined
+      ? String(s.launcher.exportRow)
+      : current.size
+        ? 'live'
+        : s.view === 'Session' && rows.length
+          ? String(rows.includes(s.launcher.row) ? s.launcher.row : rows[0])
+          : 'roll'
+  )
+  const chosen = source === 'live' && !current.size ? 'roll' : source
+  const clips =
+    chosen === 'roll' ? undefined : chosen === 'live' ? current : clock.snapshot(s.p, Number(chosen))
+  const bars = clips?.size ? Math.max(...Array.from(clips.values(), v => v.clip.bars)) : s.p.bars
+  const span = (bars * 240) / s.p.bpm
   const [rate, setRate] = useState(44100)
   const [cycles, setCycles] = useState(1)
   const [name, setName] = useState(s.p.name)
@@ -58,10 +71,14 @@ function ExportDialog() {
   const [progress, setProgress] = useState<number | null>(null)
   const [error, setError] = useState('')
   const busy = progress !== null
-  const active = s.p.tracks.filter(t => audible(t, hasSolo(s.p)) && t.volume > 0 && t.notes.length)
-  const layers = s.p.layers.filter(l => audible(l, hasSolo(s.p)) && l.enabled && l.volume > 0)
+  const { tracks: active, layers, tail: extra } = renderMix(s.p, clips)
+  const ending = tail ? extra : 0
+  const noNotes =
+    format === 'MIDI' && !!clips && !Array.from(clips.values()).some(c => c.clip.notes.length)
   const empty = format === 'WAV' && (!s.p.master || (!active.length && !layers.length))
-  const duration = seconds(s.p) * cycles
+  const repeats = [1, 2, 4, 8, 16].filter(n => span * n + ending <= 390)
+  const count = Math.min(cycles, repeats.at(-1) ?? 1)
+  const duration = span * count + ending
   const extension = { WAV: 'wav', MIDI: 'mid', Project: 'strata.json' }[format]
   const types = [
     { key: 'WAV', Icon: AudioLines, desc: 'Stereo audio' },
@@ -73,14 +90,15 @@ function ExportDialog() {
     const file = niceFilename(name || s.p.name) + '.' + extension
     setError('')
     try {
+      const output = clips && format !== 'Project' ? renderClips(s.p, clips, bars) : s.p
       if (format === 'Project') {
         setProgress(0)
         download(await projectBlob(s.p), file)
       }
-      if (format === 'MIDI') download(new Blob([writeMidi(s.p)], { type: 'audio/midi' }), file)
+      if (format === 'MIDI') download(new Blob([writeMidi(output)], { type: 'audio/midi' }), file)
       if (format === 'WAV') {
         setProgress(0)
-        const blob = await s.engine.bounce(s.p, rate, cycles, tail, setProgress)
+        const blob = await s.engine.bounce(output, rate, count, tail, setProgress, clips)
         download(blob, file)
       }
       dismiss()
@@ -118,6 +136,29 @@ function ExportDialog() {
             </button>
           ))}
         </div>
+        {rows.length > 0 && format !== 'Project' && (
+          <label className="field">
+            Export source
+            <select
+              aria-label="Export source"
+              value={chosen}
+              disabled={busy}
+              onChange={ev => {
+                setSource(ev.target.value)
+                setCycles(1)
+                setError('')
+              }}
+            >
+              <option value="roll">Sequencer</option>
+              {current.size > 0 && <option value="live">Playing clips</option>}
+              {rows.map(row => (
+                <option key={row} value={row}>
+                  Scene {row + 1} · {sceneName(s.p, row)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label className="field">
           File name
           <div className="file-name">
@@ -145,15 +186,12 @@ function ExportDialog() {
               </label>
               <label className="field">
                 Length
-                <select value={cycles} onChange={e => setCycles(+e.target.value)} disabled={busy}>
-                  {[1, 2, 4, 8, 16]
-                    .filter(n => seconds(s.p) * n + 10 <= 390)
-                    .map(n => (
-                      <option key={n} value={n}>
-                        {s.p.bars * n} {s.p.bars * n === 1 ? 'bar' : 'bars'} ·{' '}
-                        {formatClock(seconds(s.p) * n).slice(0, 5)}
-                      </option>
-                    ))}
+                <select value={count} onChange={e => setCycles(+e.target.value)} disabled={busy}>
+                  {repeats.map(n => (
+                    <option key={n} value={n}>
+                      {bars * n} {bars * n === 1 ? 'bar' : 'bars'} · {formatClock(span * n).slice(0, 5)}
+                    </option>
+                  ))}
                 </select>
               </label>
             </div>
@@ -169,7 +207,8 @@ function ExportDialog() {
               <p className="fine">
                 16-bit stereo WAV · {active.length} {active.length === 1 ? 'track' : 'tracks'} ·{' '}
                 {layers.length} {layers.length === 1 ? 'soundscape' : 'soundscapes'} ·{' '}
-                {duration.toFixed(1)} s{tail ? ' + tail' : ''}
+                {duration.toFixed(1)} s
+                {ending > 0 ? ' including ' + ending.toFixed(1) + ' s of release and effects' : ''}
               </p>
             )}
             {empty && (
@@ -179,16 +218,22 @@ function ExportDialog() {
             )}
           </>
         )}
-        {format === 'MIDI' && (
+        {noNotes && (
+          <p className="warning-box">
+            These clips contain only audio. Choose WAV to hear the mix or Project to keep the original
+            recordings.
+          </p>
+        )}
+        {format === 'MIDI' && !noNotes && (
           <p className="fine">
             Exports all {s.p.tracks.length} note tracks, velocity, swing and tempo as a standard MIDI
-            file. Assign instruments when you open it in another DAW.
+            file. Audio clips and soundscapes are included in WAV and project files.
           </p>
         )}
         {format === 'Project' && (
           <p className="fine">
-            Save the editable notes, synth settings, mixer levels and soundscape choices and any imported
-            audio. Choose Import project in the project menu to open it again.
+            Save Session clips, recordings, notes, synth settings, mixer levels and soundscapes. Choose
+            Import project in the project menu to open it again.
           </p>
         )}
         {busy && <progress value={progress!} max={1} />}
@@ -200,7 +245,7 @@ function ExportDialog() {
       </div>
       <div className="dialog-actions">
         {!busy && <Cancel />}
-        <button className="primary" disabled={busy || empty} onClick={exportFile}>
+        <button className="primary" disabled={busy || empty || noNotes} onClick={exportFile}>
           {busy ? (
             <>
               <LoaderCircle className="spin" size={16} />
@@ -497,6 +542,22 @@ function AddTrack() {
           </span>
           <ChevronRight />
         </button>
+        {(s.view === 'Session' || s.view === 'Mixer') && (
+          <button
+            className="option-row"
+            onClick={() => {
+              if (s.view !== 'Session') s.switchTo('Session')
+              s.addTrack('synth', undefined, true, 'audio')
+            }}
+          >
+            <Mic />
+            <span>
+              <b>Audio input</b>
+              <small>Set up a column for recording a mic or interface.</small>
+            </span>
+            <ChevronRight />
+          </button>
+        )}
         <button
           className="option-row"
           onClick={() => {
@@ -654,7 +715,11 @@ function Shortcuts() {
     ['Start or finish MIDI Learn', 'Shift M'],
     ['Stop all sounds', 'Shift Esc'],
     ['Stop and rewind', 'Esc'],
-    ['Record notes on the active track', 'R'],
+    ['Record notes or a Session clip', 'R'],
+    ['Open Session', 'V'],
+    ['Open or close channel effects', 'Shift F'],
+    ['Move between clip slots', 'Arrow keys'],
+    ['Launch a clip or scene', 'Enter / Shift Enter'],
     ['Play white keys', 'A S D F G H J K L ; ’'],
     ['Play black keys', 'W E T Y U O P'],
     ['Drum pads', 'A S D F G H J K'],
@@ -729,6 +794,35 @@ export function Dialogs() {
       return <Settings />
     case 'midi':
       return <MidiDialog />
+    case 'session-help':
+      return <SessionHelp />
+    case 'clip-name':
+    case 'scene-name': {
+      const scene = s.dialog === 'scene-name'
+      const row = s.launcher.row
+      const clip = clipAt(s.track, row)
+      return (
+        <TextDialog
+          title={scene ? 'Rename scene' : 'Rename clip'}
+          label={scene ? 'Scene name' : 'Clip name'}
+          action="Rename"
+          max={32}
+          initial={scene ? sceneName(s.p, row) : (clip?.name ?? '')}
+          submit={value => {
+            if (scene)
+              s.edit(p => {
+                if (p.sceneNames) p.sceneNames[row] = value
+              })
+            else
+              s.trackEdit(t => {
+                const c = clipAt(t, row)
+                if (c) c.name = value
+              })
+            dismiss()
+          }}
+        />
+      )
+    }
     case 'shortcuts':
       return <Shortcuts />
     case 'add-track':

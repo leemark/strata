@@ -1,6 +1,6 @@
 import { chordLabel } from '../play/layout.ts'
 import { MidiButton, MidiStatus } from './Midi.tsx'
-import { MAX_FILE_BYTES, loadOriginals, userFiles } from '../audio/samples.ts'
+import { MAX_FILE_BYTES, loadOriginals, projectAudio } from '../audio/samples.ts'
 import { useRef, useState } from 'react'
 import {
   ChevronDown,
@@ -13,6 +13,7 @@ import {
   FilePlus2,
   FolderOpen,
   Grid3X3,
+  LayoutGrid,
   ListMusic,
   LoaderCircle,
   Metronome,
@@ -51,7 +52,7 @@ export function importProject() {
       if (file.size > MAX_FILE_BYTES) throw new Error('This project is too large.')
       const data = JSON.parse(await file.text())
       const p = parseSession(data)
-      if (userFiles(p).length) {
+      if (projectAudio(p).length) {
         if (!s.engine.unlock()) return
         await loadOriginals(p, data.originals, s.engine.ctx!)
       }
@@ -157,7 +158,8 @@ function Clock() {
   const timer = useRef<HTMLSpanElement>(null)
   useAnimation(() => {
     if (!timer.current) return
-    const t = formatClock(s.engine.position() * stepTime(s.p))
+    const pos = s.engine.session.enabled ? Math.max(0, s.engine.rawStep()) : s.engine.position()
+    const t = formatClock(pos * stepTime(s.p))
     if (timer.current.textContent !== t) timer.current.textContent = t
   }, 30)
   return (
@@ -233,7 +235,7 @@ function Bpm({ close }: { close: () => void }) {
 function Transport() {
   const e = s.engine
   const { bpm, loop, metronome } = s.p
-  const rec = e.recording
+  const rec = e.recording || s.launcher.busy
   return (
     <div className="transport" role="group" aria-label="Transport">
       <div className="transport-group">
@@ -249,7 +251,7 @@ function Transport() {
           data-midi-learn="play"
           label={e.playing ? 'Pause (Space)' : e.waiting ? 'Cancel playback' : 'Play (Space)'}
           className={cx('transport-btn', 'play', e.playing && 'is-running')}
-          onClick={() => e.toggle()}
+          onClick={() => s.launcher.toggle()}
         >
           {e.waiting ? (
             <LoaderCircle className="spin" />
@@ -261,10 +263,12 @@ function Transport() {
         </IconButton>
         <IconButton
           data-midi-learn="record"
-          label={rec ? 'Finish recording (R)' : 'Record notes (R)'}
+          label={
+            rec ? 'Finish recording (R)' : s.launcher.inSession ? 'Record clip (R)' : 'Record notes (R)'
+          }
           aria-pressed={rec}
           className={cx('transport-btn', 'rec', rec && 'recording')}
-          onClick={() => e.setRecording(!rec)}
+          onClick={() => s.launcher.toggleRecord()}
         >
           <Circle fill="currentColor" strokeWidth={1.5} />
         </IconButton>
@@ -366,6 +370,7 @@ export function Header() {
 const views = [
   { label: 'Synth', target: 'showSynth', Icon: Piano },
   { label: 'Pads', target: 'showPads', Icon: Grid3X3 },
+  { label: 'Session', target: 'showSession', Icon: LayoutGrid },
   { label: 'Soundscapes', target: 'showScapes', Icon: Mountain },
   { label: 'Sequencer', target: 'showRoll', Icon: ListMusic },
   { label: 'Mixer', target: 'showMixer', Icon: SlidersVertical },
@@ -448,6 +453,9 @@ export function TrackMenu() {
     </Popup>
   )
 }
+function sessionIndicator() {
+  return s.engine.session.enabled && <i className={cx('session-on', s.launcher.busy && 'recording')} />
+}
 export function Navigation() {
   return (
     <div className="nav-bar">
@@ -463,6 +471,7 @@ export function Navigation() {
           >
             <Icon />
             {label}
+            {label === 'Session' && sessionIndicator()}
             {label === 'Soundscapes' && s.p.layers.some(l => l.enabled) && <i className="scene-on" />}
           </button>
         ))}
@@ -517,21 +526,25 @@ function VoiceInfo() {
 }
 export function Footer() {
   const e = s.engine
-  const status = e.recording
-    ? 'Recording · ' + s.track.name
-    : e.playing
-      ? 'Playing'
-      : e.preview
-        ? 'Auditioning layers'
-        : e.waiting
-          ? 'Loading sounds'
-          : e.ctx?.state === 'suspended'
-            ? 'Audio suspended'
-            : 'Ready'
+  const status = s.launcher.busy
+    ? 'Recording clip'
+    : e.recording
+      ? 'Recording · ' + s.track.name
+      : e.playing
+        ? e.session.enabled
+          ? 'Session'
+          : 'Playing'
+        : e.preview
+          ? 'Auditioning layers'
+          : e.waiting
+            ? 'Loading sounds'
+            : e.ctx?.state === 'suspended'
+              ? 'Audio suspended'
+              : 'Ready'
   return (
     <footer className="footer">
       <div className="audio-status">
-        <span className={cx('status-led', e.recording && 'red')} />
+        <span className={cx('status-led', (e.recording || s.launcher.busy) && 'red')} />
         {status}
       </div>
       {s.midi.enabled && (

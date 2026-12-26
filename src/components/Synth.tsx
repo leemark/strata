@@ -1,6 +1,7 @@
+import { controlChange } from '../effects.ts'
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent } from 'react'
-import { ChevronDown, Drum, Keyboard, Minus, Plus, Power } from 'lucide-react'
+import { ChevronDown, Drum, Keyboard, Minus, Plus, Power, SlidersHorizontal } from 'lucide-react'
 import { studio as s } from '../studio.ts'
 import {
   black,
@@ -62,7 +63,11 @@ export function Control({ name }: { name: PatchKey }) {
       key={name}
       value={p[name]}
       initial={(s.current.patch ?? INITIAL_PATCH)[name]}
-      change={v => s.patch({ [name]: v }, name)}
+      change={v =>
+        name === 'delay' || name === 'reverb'
+          ? s.effects(s.track, controlChange(name, v), name)
+          : s.patch({ [name]: v }, name)
+      }
       disabled={fx && !p.fx}
     />
   )
@@ -186,7 +191,17 @@ function Modules() {
       )}
       <div className="module module-fx">
         <div className="module-head">
-          <span className="module-title">Effects</span>
+          <button
+            className="module-title effects-shortcut"
+            aria-label="Edit effects in Mixer"
+            title="Edit effects in Mixer"
+            onClick={() => {
+              s.switchTo('Mixer')
+              s.inspectFx(s.selected)
+            }}
+          >
+            Effects <SlidersHorizontal size={12} />
+          </button>
           <IconButton
             className={cx('fx-toggle', p.fx && 'on')}
             aria-pressed={p.fx}

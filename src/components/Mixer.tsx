@@ -1,7 +1,8 @@
+import { EffectsButton, EffectsRack, SendKnob, StripFxButton } from './Effects.tsx'
 import { mixerTarget } from '../midi/targets.ts'
-import { useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import type { CSSProperties, PointerEvent } from 'react'
-import { Drum, Mountain, Piano, Plus, RotateCcw, Volume2 } from 'lucide-react'
+import { AudioLines, Drum, Mic, Mountain, Piano, Plus, RotateCcw, Volume2 } from 'lucide-react'
 import { studio as s } from '../studio.ts'
 import { clamp, db, hasSolo, MAX_TRACKS, SCENES, factory, audible } from '../model.ts'
 import type { Layer, Strip, Track } from '../model.ts'
@@ -117,10 +118,33 @@ function StripPanel({ item, solo }: { item: Track | Layer; solo: boolean }) {
     if (track) s.trackEdit(t => Object.assign(t, values), group, item.id)
     else if (layer) s.layerEdit(layer.id, values, group)
   }
-  const Icon = layer ? Mountain : track?.kind === 'drums' ? Drum : Piano
+  const input = track && s.launcher.usesAudio(track.id)
+  const audio =
+    track && (!!input || (!track.notes.length && track.clips?.length && track.clips.every(c => c.audio)))
+  const Icon = layer
+    ? Mountain
+    : input
+      ? Mic
+      : audio
+        ? AudioLines
+        : track?.kind === 'drums'
+          ? Drum
+          : Piano
+  const editing = s.fxId === item.id
+  const strip = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const element = strip.current,
+      rail = element?.parentElement
+    if (!editing || !element || !rail) return
+    const bounds = element.getBoundingClientRect(),
+      area = rail.getBoundingClientRect()
+    if (bounds.left < area.left) rail.scrollLeft += bounds.left - area.left
+    else if (bounds.right > area.right) rail.scrollLeft += bounds.right - area.right
+  }, [editing])
   return (
     <section
-      className={cx('mix-strip', !audible(item, solo) && 'silent')}
+      ref={strip}
+      className={cx('mix-strip', !audible(item, solo) && 'silent', editing && 'editing')}
       style={colorVar(color)}
       aria-label={name + ' channel'}
     >
@@ -131,32 +155,39 @@ function StripPanel({ item, solo }: { item: Track | Layer; solo: boolean }) {
         className="channel-title"
         onClick={() => {
           if (track) s.select(track.id)
-          s.switchTo(layer ? 'Soundscapes' : 'Synth')
+          s.switchTo(layer ? 'Soundscapes' : audio ? 'Session' : 'Synth')
         }}
       >
         <span>
           <Icon size={16} />
           <b className="truncate">{name}</b>
         </span>
-        <small className="truncate">{patch}</small>
+        <small className="truncate">{input ? 'Audio input' : audio ? 'Audio loops' : patch}</small>
       </button>
-      <div className="pan">
-        <Knob
-          label={name + ' pan'}
-          midiTarget={mixerTarget(s, item.id, 'pan')}
-          hideLabel
-          mode="mini"
-          bipolar
-          min={-1}
-          max={1}
-          initial={0}
-          step={0.01}
-          format={panText}
-          value={item.pan}
-          change={pan => update({ pan }, 'mixer-pan')}
-        />
+      <div className="strip-sends">
+        <SendKnob channel={item} kind="delay" />
+        <div className="pan">
+          <Knob
+            label={name + ' pan'}
+            midiTarget={mixerTarget(s, item.id, 'pan')}
+            caption="Pan"
+            mode="mini"
+            bipolar
+            min={-1}
+            max={1}
+            initial={0}
+            step={0.01}
+            format={panText}
+            value={item.pan}
+            change={pan => update({ pan }, 'mixer-pan')}
+          />
+        </div>
+        <SendKnob channel={item} kind="reverb" />
       </div>
-      <StripButtons strip={item} name={name} change={key => update({ [key]: !item[key] })} />
+      <div className="strip-actions">
+        <StripButtons strip={item} name={name} change={key => update({ [key]: !item[key] })} />
+        <StripFxButton channel={item} />
+      </div>
       <Fader
         name={name}
         volume={item.volume}
@@ -202,6 +233,9 @@ function Output() {
       <div className="master-screen">
         <canvas ref={ref} width={282} height={136} aria-label="Master spectrum" role="img" />
       </div>
+      <div className="strip-actions">
+        <StripFxButton channel={s.p} />
+      </div>
       <Fader
         name="Master"
         volume={s.p.master}
@@ -229,7 +263,7 @@ export function Mixer() {
     })
   }
   return (
-    <main className="rack working-view mixer">
+    <main className={cx('rack working-view mixer', !!s.fxChannel && 'open-rack')}>
       <div className="view-heading">
         <div className="view-name">
           <h1>Mixer</h1>
@@ -238,6 +272,7 @@ export function Mixer() {
           </span>
         </div>
         <div className="view-tools">
+          <EffectsButton />
           <button className="secondary" disabled={!solo && !someMute} onClick={reset}>
             <RotateCcw size={14} />
             Clear mute &amp; solo
@@ -252,6 +287,7 @@ export function Mixer() {
           </button>
         </div>
       </div>
+      <EffectsRack />
       <div className="mix-rack">
         <div className="channel-scroll" style={{ '--count': channels.length } as CSSProperties}>
           {channels.map(item => (

@@ -482,14 +482,16 @@ function Guide() {
         <h3>Ableton Push 2</h3>
         <p>
           {instructions.push2} The bottom-left pad sends 36. The eight encoders follow the knobs in Pads.
-          Use Play, Record, Metronome and the octave buttons. Note opens the playable grid and Session
-          opens Steps.
+          Press Session for clips, Note to play the instrument and Shift + Session for Steps. The eight
+          buttons beside the grid launch scenes. Shift + Device opens effects. Encoders 1–4 adjust delay
+          and 5–8 adjust reverb.
         </p>
       </section>
       <section>
         <h3>Launchpad, S and original Mini</h3>
         <p>
-          {instructions.classic} This includes Mini MK2. The full-size RGB MK2 has a different layout.
+          {instructions.classic} This includes Mini MK2. Press Session to launch clips or User 1 to play
+          notes. Use the right edge for scenes. The full-size RGB MK2 has a different layout.
         </p>
       </section>
       <section>
@@ -647,11 +649,11 @@ export function MidiDialog() {
             className="dark-btn"
             onClick={() => {
               s.show(null)
-              s.switchTo('Pads')
+              if (s.view !== 'Session') s.switchTo('Pads')
             }}
           >
             <Grid3X3 size={16} />
-            Open pads
+            {s.view === 'Session' ? 'Back to Session' : 'Open pads'}
           </button>
         ) : (
           <button

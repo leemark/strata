@@ -1,5 +1,5 @@
 import { clamp, uid } from '../model.ts'
-import type { Sample, Layer, LayerId, Project } from '../model.ts'
+import type { ClipAudio, Sample, Layer, LayerId, Project } from '../model.ts'
 
 // Project metadata stays small and synchronous. Only user-selected audio is
 // persisted here. IndexedDB stores the original bytes for non-destructive edits.
@@ -21,6 +21,7 @@ function database() {
   return opening
 }
 export async function storeSample(id: LayerId, file: Blob) {
+  temporary.set(id, file)
   try {
     const db = await database()
     await new Promise<void>((resolve, reject) => {
@@ -38,7 +39,7 @@ export async function storeSample(id: LayerId, file: Blob) {
   }
 }
 export function hasTemporary(project: Project) {
-  return project.layers.some(l => temporary.has(l.id))
+  return projectAudio(project).some(l => temporary.has(l.id))
 }
 export async function originalFile(id: LayerId): Promise<Blob> {
   if (temporary.has(id)) return temporary.get(id)!
@@ -90,7 +91,7 @@ export function createSample(file: File, buf: AudioBuffer): Sample {
     reverse: false,
   }
 }
-export const newFileId = (): LayerId => ('file-' + uid()) as LayerId
+export const newFileId = () => ('file-' + uid()) as ClipAudio['id']
 export function loopBuffer(ctx: BaseAudioContext, input: AudioBuffer, clip: Sample) {
   const rate = input.sampleRate
   const from = clamp(Math.round(clip.start * rate), 0, input.length - 2)
@@ -115,12 +116,24 @@ export function loopBuffer(ctx: BaseAudioContext, input: AudioBuffer, clip: Samp
 export function userFiles(p: Project) {
   return p.layers.filter((v): v is Layer & { sample: Sample } => !!v.sample)
 }
-export function validateSize(p: Project, adding = 0) {
+export function clipFiles(p: Project) {
+  const assets = new Map<string, ClipAudio>()
+  for (const track of p.tracks ?? []) {
+    for (const clip of track.clips ?? []) if (clip.audio) assets.set(clip.audio.id, clip.audio)
+  }
+  return [...assets.values()]
+}
+export function projectAudio(p: Project) {
+  return [...userFiles(p), ...clipFiles(p).map(sample => ({ id: sample.id, sample }))]
+}
+export function validateSize(p: Project, adding = 0, isClip = false) {
+  if (isClip && adding > MAX_SAMPLE_BYTES)
+    throw new Error('Choose a shorter audio loop. One clip can hold up to 24 MB.')
   const items = userFiles(p)
-  if (items.length + (adding ? 1 : 0) > MAX_FILES)
+  if (items.length + (adding && !isClip ? 1 : 0) > MAX_FILES)
     throw new Error('Up to six imported layers fit in a project.')
-  if (items.reduce((n, item) => n + item.sample.size, 0) + adding > MAX_SESSION_BYTES)
-    throw new Error('Keep imported audio under 48 MB per project.')
+  if (projectAudio(p).reduce((n, item) => n + item.sample.size, 0) + adding > MAX_SESSION_BYTES)
+    throw new Error('Keep audio under 48 MB per project.')
 }
 function encode(blob: Blob) {
   return new Promise<string>((resolve, reject) => {
@@ -132,14 +145,14 @@ function encode(blob: Blob) {
 }
 export async function projectBlob(p: Project) {
   const originals: Record<string, string> = Object.create(null)
-  for (const layer of userFiles(p)) {
+  for (const layer of projectAudio(p)) {
     originals[layer.id] = await encode(await originalFile(layer.id))
   }
   return new Blob([JSON.stringify({ ...p, originals })], { type: 'application/json' })
 }
 export async function loadOriginals(p: Project, embedded: unknown, ctx: BaseAudioContext) {
   validateSize(p)
-  for (const item of userFiles(p)) {
+  for (const item of projectAudio(p)) {
     const content = (embedded as Record<string, string>)?.[item.id]
     if (typeof content !== 'string' || content.length > MAX_SAMPLE_BYTES * 1.34)
       throw new Error('A recording is missing from the project file.')
@@ -154,7 +167,12 @@ export async function loadOriginals(p: Project, embedded: unknown, ctx: BaseAudi
     item.sample.peaks = peaksOf(audio)
     // Assign a new ID on import. An external file cannot refer to or overwrite
     // an existing local recording.
-    item.id = newFileId()
-    await storeSample(item.id, file)
+    const replacement = newFileId() as ClipAudio['id']
+    if ('id' in item.sample) {
+      for (const track of p.tracks)
+        for (const c of track.clips ?? [])
+          if (c.audio?.id === item.id) c.audio = { ...item.sample, id: replacement }
+    } else item.id = replacement
+    await storeSample(replacement, file)
   }
 }

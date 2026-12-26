@@ -1,9 +1,14 @@
 import { DRUMS, MAX_PITCH, MIN_PITCH, clamp, modulo, stepTime, steps, swayed } from '../model.ts'
-import type { Project, LayerId } from '../model.ts'
+import type { Project, Track, LayerId } from '../model.ts'
 import { Graph, noteDuration } from './graph.ts'
 import type { Voice } from './graph.ts'
 import { decodeFile, loopBuffer, originalFile } from './samples.ts'
 import { writeWav } from '../files.ts'
+import { SessionClock, nextBoundary } from '../session/clock.ts'
+import type { Take } from '../session/clock.ts'
+import type { ClipSet } from '../session/clips.ts'
+import { renderMix } from '../effects.ts'
+import { LoopBank, playLoop } from './loops.ts'
 
 type Held = {
   controller?: string
@@ -21,6 +26,10 @@ export type EngineHooks = {
   error: (text: string) => void
   capture: (events: Captured[]) => void
   released?: () => void
+  take?: (take: Take, discard: boolean) => void
+  head?: () => AudioBuffer | undefined
+  started?: () => void
+  stopped?: () => void
 }
 const lookAhead = 0.105
 const defaultHooks: EngineHooks = { changed: () => {}, error: () => {}, capture: () => {} }
@@ -29,6 +38,12 @@ export class Engine {
   ctx?: AudioContext
   graph?: Graph
   project: Project
+  session = new SessionClock()
+  loops = new LoopBank()
+  private streams = new Map<string, { voice: ReturnType<typeof playLoop>; bars: number }>()
+  private lead?: { track: string; voice: Voice; until: number }
+  private parts = new Map<string, string>()
+  private sequenced = new Map<string, { voice: Voice; step: number }[]>()
   hooks: EngineHooks = defaultHooks
   playing = false
   recording = false
@@ -87,29 +102,38 @@ export class Engine {
       this.timer = undefined
     }
   }
-  private rawStep(at = this.ctx?.currentTime ?? 0) {
+  rawStep(at = this.ctx?.currentTime ?? 0) {
     if (!this.playing) return this.cursor
     return this.anchorStep + (at - this.anchorTime) / stepTime(this.project)
   }
   position() {
     const pos = Math.max(0, this.rawStep())
     const max = steps(this.project)
-    return this.project.loop ? modulo(pos, max) : Math.min(pos, max)
+    return this.project.loop || this.session.enabled ? modulo(pos, max) : Math.min(pos, max)
   }
   setProject(p: Project) {
     const old = this.project
     if (this.playing && (p.bpm !== old.bpm || p.bars !== old.bars || p.loop !== old.loop)) {
       const now = this.ctx!.currentTime
-      const pos = this.position()
+      const pos = this.session.enabled ? this.rawStep(now) : this.position() % steps(p)
       this.anchorTime = now
-      this.anchorStep = pos % steps(p)
-      this.nextStep = Math.ceil(this.anchorStep + 0.00001)
+      this.anchorStep = pos
+      if (!this.session.enabled) this.nextStep = Math.ceil(this.anchorStep + 0.00001)
+      for (const { voice, bars } of this.streams.values()) voice.rate(bars * 16 * stepTime(p), now)
       this.scheduled.clear()
-    } else if (!this.playing && this.cursor >= steps(p)) this.cursor = 0
+    } else if (!this.playing && !this.session.enabled && this.cursor >= steps(p)) this.cursor = 0
     for (const [key, h] of this.held) {
       if (!p.tracks.some(t => t.id === h.track)) this.held.delete(key)
     }
+    if (this.session.take && !p.tracks.some(t => t.id === this.session.take?.track))
+      this.finishTake(true)
     this.project = p
+    this.session.prune(p)
+    for (const id of this.parts.keys())
+      if (!p.tracks.some(t => t.id === id)) {
+        this.cutPart(id, this.ctx?.currentTime ?? 0)
+        this.parts.delete(id)
+      }
     for (const id of this.wheels.keys()) if (!p.tracks.some(t => t.id === id)) this.wheels.delete(id)
     let needsRefresh = false
     for (const layer of old.layers) {
@@ -136,6 +160,7 @@ export class Engine {
     this.project = p
     for (const id of this.buffers.keys()) if (id.startsWith('file-')) this.buffers.delete(id)
     this.downloads.clear()
+    this.loops.clear()
     this.hold = false
     this.pedals.clear()
     this.arp = 'Off'
@@ -244,12 +269,13 @@ export class Engine {
     this.preview = false
     this.previewGeneration++
     this.graph!.layersOff()
-    this.anchorStep = this.cursor >= steps(this.project) ? 0 : this.cursor
+    this.anchorStep = !this.session.enabled && this.cursor >= steps(this.project) ? 0 : this.cursor
     this.anchorTime = this.ctx!.currentTime + 0.034
     this.nextStep = Math.ceil(this.anchorStep)
     this.scheduled.clear()
     this.playing = true
-    this.recording = record
+    this.recording = record && !this.session.enabled
+    this.hooks.started?.()
     this.beginLoaded(this.anchorTime, this.anchorStep * stepTime(this.project))
     this.resumeNotes(this.anchorStep, this.anchorTime)
     this.tick()
@@ -261,6 +287,7 @@ export class Engine {
     else void this.play()
   }
   setRecording(value: boolean) {
+    if (value && this.session.enabled) return
     if (value && !this.playing) {
       void this.play(true)
       return
@@ -274,13 +301,17 @@ export class Engine {
     this.generation++
     this.previewGeneration++
     this.waiting = false
-    this.cursor = reset ? 0 : this.position()
+    this.cursor = reset ? 0 : this.session.enabled ? Math.max(0, this.rawStep()) : this.position()
+    if (this.session.take) this.finishTake()
+    if (reset || !this.session.rolling) this.session.reset()
+    this.hooks.stopped?.()
     if (this.recording) this.finishRecordings()
     this.playing = false
     this.recording = false
     this.preview = false
     this.releaseAll()
     this.graph?.stop()
+    this.clearParts()
     this.scheduled.clear()
     this.activity.clear()
     if (wasPlaying) this.idle()
@@ -292,24 +323,36 @@ export class Engine {
   private resumeNotes(position: number, at: number) {
     if (!position) return
     for (const track of this.project.tracks) {
-      if (track.kind !== 'synth') continue
+      const part = this.session.source(track, position)
       const channel = this.graph?.channels.get(track.id)
-      if (!channel) continue
-      for (const n of track.notes) {
+      if (!channel || part === null) continue
+      if (part?.clip.audio) {
+        this.sequence(track, position, at)
+        continue
+      }
+      if (track.kind !== 'synth') continue
+      const local = part?.step ?? position
+      for (const n of part?.clip.notes ?? track.notes) {
         const start = swayed(n.start, this.project.swing)
-        if (n.start >= position) continue
-        const left =
-          noteDuration(n, this.project) - Math.max(0, position - start) * stepTime(this.project)
-        if (left > 0.03) this.mark(track.id, channel.trigger(n.pitch, n.velocity, at, left))
+        if (n.start >= local) continue
+        const left = noteDuration(n, this.project) - Math.max(0, local - start) * stepTime(this.project)
+        if (left > 0.03)
+          this.markPart(
+            track.id,
+            position - local + n.start,
+            channel.trigger(n.pitch, n.velocity, at, left)
+          )
       }
     }
   }
   seek(position: number) {
+    if (this.session.enabled) this.stop()
     const pos = clamp(position, 0, steps(this.project) - 0.001)
     if (this.recording) this.finishRecordings()
     if (this.playing && this.ctx) {
       this.releaseAll()
       this.graph?.stop()
+      this.clearParts()
       this.scheduled.clear()
       this.activity.clear()
       this.anchorTime = this.ctx.currentTime + 0.02
@@ -323,6 +366,141 @@ export class Engine {
     this.hooks.changed()
   }
 
+  timeAt(step: number) {
+    return this.anchorTime + (step - this.anchorStep) * stepTime(this.project)
+  }
+  boundary(quantum: number) {
+    if (!this.playing && !this.session.enabled) this.cursor = 0
+    if (!this.playing && !this.cursor) return 0
+    return nextBoundary(this.rawStep(), quantum)
+  }
+  // A player can hit a pad inside the scheduler's lookahead window. Replace
+  // only scheduled parts on affected tracks, never live keys or other clips.
+  gridChanged(at: number, ids: string[]) {
+    if (!this.playing) {
+      if (!this.waiting) void this.play()
+    } else if (at < this.nextStep && this.ctx) {
+      const now = this.ctx.currentTime
+      for (const t of this.project.tracks) {
+        if (!ids.includes(t.id)) continue
+        const items = this.sequenced.get(t.id) ?? []
+        for (const { step, voice } of items) if (step >= at) voice.release(now, 0.012)
+        this.sequenced.set(
+          t.id,
+          items.filter(x => x.step < at)
+        )
+        for (let i = at; i < this.nextStep; i++)
+          this.sequence(t, i, Math.max(now, this.timeAt(swayed(i, this.project.swing))))
+      }
+    }
+    this.hooks.changed()
+  }
+  finishTake(discard = false) {
+    const at = this.rawStep()
+    const take = this.session.finish(at, discard)
+    if (!take) return
+    if (discard && this.lead?.track === take.track) {
+      this.lead.voice.release(this.ctx!.currentTime)
+      this.lead = undefined
+    }
+    this.hooks.take?.(take, discard || at < take.start)
+    this.hooks.changed()
+  }
+  private markPart(id: string, step: number, voice: Voice) {
+    this.mark(id, voice)
+    const current = this.sequenced.get(id) ?? []
+    current.push({ voice, step })
+    if (current.length > 64)
+      this.sequenced.set(
+        id,
+        current.filter(x => x.voice.end >= voice.start - 0.25)
+      )
+    else this.sequenced.set(id, current)
+  }
+  private cutPart(id: string, at: number) {
+    if (this.lead?.track === id) {
+      this.lead.voice.release(at)
+      this.lead = undefined
+    }
+    this.streams.get(id)?.voice.release(at)
+    this.streams.delete(id)
+    for (const { voice } of this.sequenced.get(id) ?? []) if (voice.end > at) voice.release(at, 0.025)
+    this.sequenced.delete(id)
+  }
+  private clearParts() {
+    this.lead?.voice.release(this.ctx?.currentTime ?? 0)
+    this.lead = undefined
+    for (const { voice } of this.streams.values()) voice.release(this.ctx?.currentTime ?? 0)
+    this.parts.clear()
+    this.streams.clear()
+    this.sequenced.clear()
+  }
+  private sequence(track: Track, absolute: number, when: number) {
+    const channel = this.graph?.channels.get(track.id)
+    if (!channel || !this.ctx) return
+    const p = this.project
+    const part = this.session.source(track, absolute)
+    const tag = part === undefined ? 'timeline' : part ? part.clip.id + '@' + part.start : 'silence'
+    if (this.parts.get(track.id) !== tag) {
+      if (this.parts.has(track.id)) this.cutPart(track.id, when)
+      this.parts.set(track.id, tag)
+    }
+    if (part === null) return
+    // Schedule the downbeat from already received input while the last
+    // frames are still arriving. Join the full loop with a short crossfade.
+    const take = this.session.take
+    if (take?.mic && take.track === track.id && take.end === absolute) {
+      const head = this.hooks.head?.()
+      if (head) {
+        const until = when + 0.28
+        this.lead = {
+          track: track.id,
+          voice: playLoop(this.ctx, channel.effects.input, head, when, head.duration, 0, until),
+          until,
+        }
+      }
+      return
+    }
+    if (part?.clip.audio) {
+      const sound = this.loops.buffers.get(part.clip.audio.id)
+      if (sound && !this.streams.has(track.id)) {
+        const bars = part.clip.bars
+        const length = bars * 16
+        const voice = playLoop(
+          this.ctx,
+          channel.effects.input,
+          sound,
+          when,
+          stepTime(p) * length,
+          part.step / length
+        )
+        this.streams.set(track.id, { voice, bars })
+      }
+      return
+    }
+    const local = part?.step ?? modulo(absolute, steps(p))
+    for (const n of part?.clip.notes ?? track.notes) {
+      if (n.start !== local) continue
+      if (!part) {
+        const key = n.id + '-' + Math.round(when * 1000)
+        if (this.scheduled.has(key)) continue
+        this.scheduled.set(key, when)
+      }
+      this.markPart(track.id, absolute, channel.trigger(n.pitch, n.velocity, when, noteDuration(n, p)))
+    }
+  }
+  // A live take's last frames arrive at the real boundary, after lookahead
+  // scheduling. Start its first pass in phase without waiting for the next bar.
+  startCapturedAudio(track: string) {
+    const t = this.project.tracks.find(t => t.id === track)
+    if (this.ctx && this.playing && t && this.session.source(t, this.rawStep())?.clip.audio) {
+      const start =
+        this.lead?.track === track
+          ? Math.max(this.ctx.currentTime, this.lead.until - 0.005)
+          : this.ctx.currentTime
+      this.sequence(t, this.rawStep(start), start)
+    }
+  }
   private mark(track: string, v: Voice) {
     const current = this.activity.get(track) ?? []
     current.push(v)
@@ -336,17 +514,23 @@ export class Engine {
   private tick = () => {
     if (!this.ctx || !this.graph) return
     const now = this.ctx.currentTime
+    const pos = this.rawStep(now)
+    if (this.playing && this.session.enabled) {
+      if (this.session.advance(pos)) this.hooks.changed()
+      if (this.session.take && pos >= this.session.take.end) this.finishTake()
+    }
     const p = this.project
     const len = steps(p)
     const dt = stepTime(p)
+    const loop = p.loop || this.session.enabled
     if (this.playing) {
-      const pos = this.rawStep(now)
-      if (!p.loop && pos >= len) {
+      if (!loop && pos >= len) {
         // Release played keys but let scheduled envelopes and echoes decay.
         if (this.recording) this.finishRecordings()
         this.recording = this.playing = false
         this.releaseAll()
         this.graph.layersOff(now, 0.6)
+        this.clearParts()
         this.scheduled.clear()
         this.cursor = 0
         this.idle()
@@ -356,23 +540,15 @@ export class Engine {
       // After a suspended background tab skip missed beats instead of piling them up.
       if (this.nextStep < pos - 1) this.nextStep = Math.ceil(pos)
       for (const [key, time] of this.scheduled) if (time < now - 0.2) this.scheduled.delete(key)
-      while (this.nextStep < pos + lookAhead / dt && (p.loop || this.nextStep < len)) {
+      while (this.nextStep < pos + lookAhead / dt && (loop || this.nextStep < len)) {
         const s = modulo(this.nextStep, len)
         const at = this.anchorTime + (swayed(this.nextStep, p.swing) - this.anchorStep) * dt
         if (at > now + lookAhead) break
         const when = Math.max(now, at)
-        if (p.metronome && s % 4 === 0) this.graph.click(s % 16 === 0, when)
-        for (const track of p.tracks) {
-          const channel = this.graph.channels.get(track.id)
-          if (!channel) continue
-          for (const n of track.notes) {
-            if (n.start !== s) continue
-            const key = n.id + '-' + Math.round(at * 1000)
-            if (this.scheduled.has(key)) continue
-            this.scheduled.set(key, at)
-            this.mark(track.id, channel.trigger(n.pitch, n.velocity, when, noteDuration(n, p)))
-          }
-        }
+        const take = this.session.take
+        const count = take?.countIn && this.nextStep >= take.start - 16 && this.nextStep <= take.start
+        if ((p.metronome || count) && s % 4 === 0) this.graph.click(s % 16 === 0, when)
+        for (const track of p.tracks) this.sequence(track, this.nextStep, when)
         this.nextStep++
       }
     }
@@ -394,6 +570,7 @@ export class Engine {
           ?.trigger(h.pitch, h.velocity, Math.max(now, this.nextArp), duration * 0.78)
         if (v) this.mark(h.track, v)
         if (this.recording) this.capture(h, this.rawStep(this.nextArp), this.arpRate)
+        if (this.playing) this.session.strike(h, this.rawStep(this.nextArp), this.arpRate)
         this.nextArp += duration
       }
     }
@@ -425,6 +602,7 @@ export class Engine {
       const v = ch.trigger(pitch, velocity, now)
       this.mark(track, v)
       if (this.recording) this.capture(h, this.rawStep(), 1)
+      if (this.playing) this.session.strike(h, this.rawStep(), 1)
       return
     }
     const wheel = this.getWheel(track)
@@ -433,6 +611,7 @@ export class Engine {
       h.voice = ch.trigger(pitch, h.velocity, now)
       this.mark(track, h.voice)
       if (this.recording) h.begin = this.rawStep()
+      if (this.playing) this.session.strike(h, this.rawStep())
     } else if (this.held.size === 0) {
       this.nextArp = now
       this.arpIndex = 0
@@ -482,6 +661,7 @@ export class Engine {
       return
     }
     h.voice?.release(this.ctx!.currentTime)
+    this.session.release(h, this.rawStep())
     if (h.begin !== undefined && this.recording) this.capture(h, h.begin, this.rawStep() - h.begin)
     this.held.delete(key)
     this.idle()
@@ -543,18 +723,19 @@ export class Engine {
     rate: number,
     cycles: number,
     tail: boolean,
-    progress: (n: number) => void
+    progress: (n: number) => void,
+    clips?: ClipSet
   ) {
     if (!this.unlock()) throw new Error('Audio is unavailable.')
     progress(0.02)
+    const mix = renderMix(project, clips)
+    project = { ...project, tracks: mix.tracks, layers: mix.layers }
     await this.loadLayers(project)
     progress(0.09)
     const dt = stepTime(project)
     const length = steps(project) * dt
     const body = length * cycles
-    const ending = tail
-      ? Math.min(10, Math.max(2.8, ...project.tracks.map(t => t.patch.release + (t.patch.fx ? 2 : 0))))
-      : 0
+    const ending = tail ? mix.tail : 0
     const duration = body + ending
     if (duration > 390) throw new Error('Choose fewer repeats to keep this export under 6½ minutes.')
     const frames = Math.round(duration * rate)
@@ -568,6 +749,21 @@ export class Engine {
     if (tail) graph.layersOff(body, Math.min(ending, 2.8))
     for (const t of project.tracks) {
       const ch = graph.channels.get(t.id)!
+      const loop = clips?.get(t.id)
+      if (loop?.clip.audio) {
+        const buffer = await this.loops.load(this.ctx!, loop.clip.audio)
+        const steps = loop.clip.bars * 16
+        for (let c = 0; c < cycles; c++)
+          playLoop(
+            offline,
+            ch.effects.input,
+            buffer,
+            c * length,
+            steps * dt,
+            -loop.offset / steps,
+            (c + 1) * length
+          )
+      }
       const events = t.notes.slice().sort((a, b) => a.start - b.start)
       for (let cycle = 0; cycle < cycles; cycle++) {
         for (const n of events) {
@@ -585,7 +781,12 @@ export class Engine {
     try {
       const buffer = await offline.startRendering()
       progress(0.97)
-      const data = writeWav(buffer, 0, buffer.length, Math.round(rate * (tail ? 0.19 : 0.008)))
+      const data = writeWav(
+        buffer,
+        0,
+        buffer.length,
+        Math.round(rate * (ending ? Math.min(ending, 0.19) : 0.008))
+      )
       progress(1)
       return new Blob([data], { type: 'audio/wav' })
     } finally {

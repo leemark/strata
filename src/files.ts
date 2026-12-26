@@ -1,3 +1,5 @@
+import { effectButtons, effectControls, fxControls } from './effects.ts'
+import type { Effects } from './effects.ts'
 import { MAX_FILES, MAX_SAMPLE_BYTES, MAX_SAMPLE_SECONDS, validateSize } from './audio/samples.ts'
 import {
   clamp,
@@ -8,6 +10,7 @@ import {
   MIN_PITCH,
   PARAMS,
   SCENES,
+  SCENE_COUNT,
   TRACK_COLORS,
   DRUMS,
   PRESETS,
@@ -16,7 +19,18 @@ import {
   swayed,
   uid,
 } from './model.ts'
-import type { Layer, Note, PatchKey, Preset, Project, Strip, SynthPatch, Track } from './model.ts'
+import type {
+  Clip,
+  ClipAudio,
+  Layer,
+  Note,
+  PatchKey,
+  Preset,
+  Project,
+  Strip,
+  SynthPatch,
+  Track,
+} from './model.ts'
 
 export const STORAGE = {
   library: 'strata:library:v1',
@@ -81,6 +95,22 @@ function strip(data: Record<string, unknown>): Strip {
     solo: bool(data.solo),
   }
 }
+function readEffects(value: unknown): Effects {
+  const data = obj(value)
+  const fx: Effects = {
+    fx: bool(data.fx),
+    reverb: numberIn(data.reverb, 0, 100),
+    delay: numberIn(data.delay, 0, 100),
+    chorus: numberIn(data.chorus, 0, 100),
+  }
+  for (const key of effectButtons) if (data[key] !== undefined) fx[key] = bool(data[key])
+  for (const key of effectControls)
+    if (key !== 'delay' && key !== 'reverb' && data[key] !== undefined) {
+      const { min, max } = fxControls[key]
+      fx[key] = numberIn(data[key], min, max, true)
+    }
+  return fx
+}
 function patch(value: unknown): SynthPatch {
   const data = obj(value)
   const { wave, filter } = data
@@ -92,7 +122,7 @@ function patch(value: unknown): SynthPatch {
     const info = PARAMS[key]
     knobs[key] = numberIn(data[key], info.min, info.max)
   }
-  return { ...knobs, wave, filter, poly: bool(data.poly), fx: bool(data.fx) }
+  return { ...knobs, wave, filter, poly: bool(data.poly), ...readEffects(data) }
 }
 function values(data: unknown): Preset {
   const p = obj(data)
@@ -107,26 +137,63 @@ export function parseSession(raw: unknown): Project {
   if (data.version !== 1) invalid('Open a Strata project file.')
   const bars = numberIn(data.bars, 1, MAX_BARS, true)
   const ids = new Set<string>(SCENES.map(s => s.id))
+  const assets = new Map<string, ClipAudio>()
   const tracks = list(data.tracks, MAX_TRACKS).map((raw, i): Track => {
     const v = obj(raw)
     const kind = v.kind
     if (kind !== 'drums' && kind !== 'synth') invalid('Unknown instrument.')
-    const notes = list(v.notes, MAX_NOTES).map((event): Note => {
-      const n = obj(event)
-      const pitch = numberIn(n.pitch, MIN_PITCH, MAX_PITCH, true)
-      if (kind === 'drums' && !DRUMS.some(d => d.pitch === pitch)) invalid('Unknown drum sound.')
-      const start = numberIn(n.start, 0, bars * 16 - 1, true)
-      return {
-        id: id(n.id, ids),
-        pitch,
-        start,
-        length: numberIn(n.length, 1, bars * 16 - start, true),
-        velocity: numberIn(n.velocity, 0.01, 1),
-      }
-    })
+    const readNotes = (value: unknown, bars: number) =>
+      list(value, MAX_NOTES).map((event): Note => {
+        const n = obj(event)
+        const pitch = numberIn(n.pitch, MIN_PITCH, MAX_PITCH, true)
+        if (kind === 'drums' && !DRUMS.some(d => d.pitch === pitch)) invalid('Unknown drum sound.')
+        const start = numberIn(n.start, 0, bars * 16 - 1, true)
+        return {
+          id: id(n.id, ids),
+          pitch,
+          start,
+          length: numberIn(n.length, 1, bars * 16 - start, true),
+          velocity: numberIn(n.velocity, 0.01, 1),
+        }
+      })
+    const notes = readNotes(v.notes, bars)
+    const scenes = new Set<number>()
+    const clips =
+      v.clips === undefined
+        ? undefined
+        : list(v.clips, SCENE_COUNT).map((raw): Clip => {
+            const c = obj(raw)
+            const length = numberIn(c.bars, 1, MAX_BARS, true)
+            const scene = numberIn(c.scene, 0, SCENE_COUNT - 1, true)
+            if (scenes.has(scene)) invalid('Two clips share a slot.')
+            scenes.add(scene)
+            const notes = readNotes(c.notes, length)
+            const clip: Clip = { id: id(c.id, ids), name: name(c.name, 32), scene, bars: length, notes }
+            if (c.audio !== undefined) {
+              if (notes.length) invalid('An audio clip cannot contain MIDI notes.')
+              const audio = obj(c.audio)
+              const key = id(audio.id)
+              if (!key.startsWith('file-')) invalid('Unknown clip recording.')
+              const size = numberIn(audio.size, 1, MAX_SAMPLE_BYTES, true)
+              const duration = numberIn(audio.duration, 0.15, MAX_SAMPLE_SECONDS + 0.02)
+              const peaks = list(audio.peaks, 240).map(v => numberIn(v, 0, 100))
+              const stored = assets.get(key)
+              if (stored) {
+                if (size !== stored.size || duration !== stored.duration)
+                  invalid('Conflicting clip recordings.')
+                clip.audio = stored
+              } else {
+                id(key, ids)
+                clip.audio = { id: key as ClipAudio['id'], size, duration, peaks }
+                assets.set(key, clip.audio)
+              }
+            } else if (!notes.length) invalid('Empty MIDI clip.')
+            return clip
+          })
     return {
       id: id(v.id, ids),
       kind,
+      ...(clips && { clips }),
       name: name(v.name, 32),
       color: TRACK_COLORS.find(c => c === v.color) ?? TRACK_COLORS[i],
       preset: id(v.preset),
@@ -146,6 +213,7 @@ export function parseSession(raw: unknown): Project {
       tone: numberIn(v.tone, 100, 20000),
       rate: numberIn(v.rate, 0.5, 1.5),
       ...strip(v),
+      ...(v.effects !== undefined && { effects: readEffects(v.effects) }),
     }
   })
   for (const v of entries) {
@@ -164,6 +232,7 @@ export function parseSession(raw: unknown): Project {
       tone: numberIn(v.tone, 100, 20000),
       rate: numberIn(v.rate, 0.5, 1.5),
       ...strip(v),
+      ...(v.effects !== undefined && { effects: readEffects(v.effects) }),
       sample: {
         name: name(file.name, 40),
         size: numberIn(file.size, 1, MAX_SAMPLE_BYTES, true),
@@ -188,6 +257,11 @@ export function parseSession(raw: unknown): Project {
     master: numberIn(data.master, 0, 1.25),
     loop: bool(data.loop),
     metronome: bool(data.metronome),
+  }
+  if (data.effects !== undefined) project.effects = readEffects(data.effects)
+  if (data.sceneNames !== undefined) {
+    project.sceneNames = list(data.sceneNames, SCENE_COUNT).map(v => name(v, 32))
+    if (project.sceneNames.length !== SCENE_COUNT) invalid('Expected eight scenes.')
   }
   validateSize(project)
   return project

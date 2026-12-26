@@ -1,3 +1,7 @@
+import { setEffects } from './effects.ts'
+import type { Effects, EffectChannel } from './effects.ts'
+import { Launcher } from './session/launcher.ts'
+import { cloneClip, initializeClips } from './session/clips.ts'
 import { MidiHub } from './midi/router.ts'
 import { Performance } from './play/performance.ts'
 import { hasTemporary } from './audio/samples.ts'
@@ -23,7 +27,7 @@ import type { Layer, Preset, Project, LayerId, SynthPatch, Track } from './model
 import { loadPatches, loadProject, saveProject, STORAGE } from './files.ts'
 import type { PatchLibrary } from './files.ts'
 
-export type View = 'Synth' | 'Pads' | 'Soundscapes' | 'Sequencer' | 'Mixer'
+export type View = 'Synth' | 'Pads' | 'Session' | 'Soundscapes' | 'Sequencer' | 'Mixer'
 export type DialogName =
   | 'sample'
   | 'export'
@@ -35,6 +39,9 @@ export type DialogName =
   | 'save-patch'
   | 'settings'
   | 'midi'
+  | 'session-help'
+  | 'clip-name'
+  | 'scene-name'
   | 'rename-track'
   | 'add-track'
   | 'visual'
@@ -84,6 +91,8 @@ export class Studio {
   storageIssue = false
   midi: MidiHub
   play: Performance
+  launcher: Launcher
+  fxId?: string | null
   private taps: number[] = []
   private revision = 0
   private subscriptions = new Set<() => void>()
@@ -104,10 +113,15 @@ export class Studio {
     this.p = initial ?? firstLight()
     this.selected = this.p.tracks[0].id
     this.engine = new Engine(this.p)
+    this.launcher = new Launcher(this)
     this.play = new Performance(this)
     this.midi = new MidiHub(this)
     this.engine.hooks = {
       released: () => this.play.active.clear(),
+      take: (take, discard) => this.launcher.commit(take, discard),
+      head: () => this.launcher.input?.firstBeat(),
+      started: () => this.launcher.syncInput(),
+      stopped: () => this.launcher.stopPending(),
       changed: this.emit,
       error: m => this.notify(m),
       capture: events => this.capture(events),
@@ -188,6 +202,7 @@ export class Studio {
     this.emit()
   }
   show(dialog: DialogName | null) {
+    if (dialog !== 'export') this.launcher.exportRow = undefined
     if (dialog !== 'midi') this.midi.resetCheck()
     this.dialog = dialog
     if (dialog && this.midi.learning) this.midi.endLearn()
@@ -198,7 +213,42 @@ export class Studio {
     this.confirm = config
     this.show('confirm')
   }
+  get fxChannel(): EffectChannel | undefined {
+    if (this.fxId === null) return this.p
+    return (
+      this.p.tracks.find(t => t.id === this.fxId) ??
+      this.p.layers.find(l => l.id === this.fxId && l.enabled)
+    )
+  }
+  inspectFx(id: string | null | undefined) {
+    this.fxId = id
+    if (id && this.p.tracks.some(t => t.id === id) && !this.launcher.busy) this.select(id)
+    this.emit()
+  }
+  effects(channel: EffectChannel, values: Partial<Effects>, group?: string) {
+    const id = channel.id
+    this.edit(
+      p => {
+        const strip =
+          'tracks' in channel
+            ? p
+            : 'patch' in channel
+              ? p.tracks.find(t => t.id === id)
+              : p.layers.find(l => l.id === id)
+        if (strip) setEffects(strip, values)
+      },
+      group ? 'effects-' + id + '-' + group : undefined
+    )
+  }
+  private prepareSession() {
+    if (!this.p.sceneNames)
+      this.replace({ data: produce(this.p, initializeClips), selected: this.selected })
+  }
   switchTo(view: View) {
+    if (view === 'Session') this.prepareSession()
+    if (view !== 'Session' && view !== 'Mixer') this.fxId = undefined
+    if (view !== this.view && !(this.launcher.clipSurface && (view === 'Session' || view === 'Mixer')))
+      this.launcher.clearRoles()
     if (view !== 'Pads') this.play.leaveSteps()
     this.view = view
     this.emit()
@@ -207,11 +257,17 @@ export class Studio {
     return { data: this.p, selected: this.selected }
   }
   private replace(entry: History) {
-    this.p = entry.data
+    this.p =
+      (this.view === 'Session' || this.engine.session.enabled) && !entry.data.sceneNames
+        ? produce(entry.data, initializeClips)
+        : entry.data
     this.selected = this.p.tracks.some(t => t.id === entry.selected)
       ? entry.selected
       : this.p.tracks[0].id
     this.engine.setProject(this.p)
+    if (this.fxId !== undefined && !this.fxChannel) this.fxId = undefined
+    if (this.launcher.take?.mic && this.engine.rawStep() < this.launcher.take.start)
+      this.launcher.syncInput()
     this.dirty = true
     this.emit()
     window.clearTimeout(this.saveTimer)
@@ -236,6 +292,11 @@ export class Studio {
     this.group = undefined
   }
   undo() {
+    if (this.launcher.busy) {
+      this.launcher.cancel()
+      this.notify('Cancelled recording')
+      return
+    }
     const before = this.past.pop()
     if (!before) return
     this.future.push(this.snapshotProject())
@@ -243,6 +304,7 @@ export class Studio {
     this.replace(before)
   }
   redo() {
+    if (this.launcher.busy) return
     const after = this.future.pop()
     if (!after) return
     this.past.push(this.snapshotProject())
@@ -267,6 +329,7 @@ export class Studio {
     }
   }
   open(p: Project) {
+    if (this.launcher.busy) this.engine.stop()
     if (this.dirty && !this.save()) {
       this.ask({
         title: 'Leave unsaved project?',
@@ -287,8 +350,11 @@ export class Studio {
     this.past = []
     this.group = undefined
     this.play.reset()
+    this.launcher.reset()
+    this.fxId = undefined
+    if (this.view === 'Session' && !p.sceneNames) this.p = produce(p, initializeClips)
     this.midi.silence()
-    this.engine.reset(p)
+    this.engine.reset(this.p)
     this.save()
     this.show(null)
     this.notify('Opened ' + p.name)
@@ -323,20 +389,28 @@ export class Studio {
   select(id: string) {
     if (this.selected === id) return
     this.midi.changeTrack(this.selected)
+    if (this.fxId === this.selected) this.fxId = id
     this.selected = id
     this.emit()
   }
-  addTrack(kind: Track['kind'], preset?: Preset, focus = true) {
+  addTrack(kind: Track['kind'], preset?: Preset, focus = true, source: 'notes' | 'audio' = 'notes') {
     if (this.p.tracks.length >= MAX_TRACKS) return this.notify('This project has all eight tracks.')
     const t = createTrack(this.p.tracks.length, kind, preset)
     t.color = TRACK_COLORS.find(c => this.p.tracks.every(track => track.color !== c)) ?? t.color
     let index = 1
-    const prefix = kind === 'drums' ? 'Drums' : 'Synth'
+    const prefix = source === 'audio' ? 'Audio' : kind === 'drums' ? 'Drums' : 'Synth'
     while (this.p.tracks.some(tr => tr.name === prefix + ' ' + index)) index++
     t.name = prefix + ' ' + index
+    if (source === 'audio') {
+      t.patch.fx = true
+      t.patch.reverb = 0
+      t.patch.delay = 0
+      t.patch.chorus = 0
+    }
     this.edit(p => p.tracks.push(t))
     if (focus) {
       this.select(t.id)
+      if (source === 'audio') this.launcher.mic = true
       this.show(null)
     }
     this.notify('Added ' + t.name)
@@ -350,6 +424,7 @@ export class Studio {
     t.notes.forEach(n => {
       n.id = uid()
     })
+    if (t.clips) t.clips = t.clips.map(c => cloneClip(c))
     t.solo = false
     this.edit(p => p.tracks.push(t))
     this.select(t.id)

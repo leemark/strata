@@ -30,7 +30,14 @@ export function shortcuts() {
       return
     }
     if (ev.repeat) return
-    if (ev.code === 'KeyM' && !s.dialog) {
+    if (ev.code === 'KeyF' && ev.shiftKey && !s.dialog) {
+      ev.preventDefault()
+      if (s.view !== 'Mixer' && s.view !== 'Session') s.switchTo('Mixer')
+      s.inspectFx(s.fxChannel ? undefined : s.selected)
+    } else if (ev.code === 'KeyV' && !s.dialog) {
+      ev.preventDefault()
+      s.switchTo('Session')
+    } else if (ev.code === 'KeyM' && !s.dialog) {
       ev.preventDefault()
       if (ev.shiftKey) {
         if (s.midi.learning) s.midi.endLearn()
@@ -40,7 +47,7 @@ export function shortcuts() {
       if (target?.matches('button:focus-visible') && document.documentElement.dataset.keyboard === '1')
         return
       ev.preventDefault()
-      e.toggle()
+      s.launcher.toggle()
     } else if (ev.key === '?') {
       ev.preventDefault()
       s.show('shortcuts')
@@ -53,7 +60,7 @@ export function shortcuts() {
       }
     } else if (ev.code === 'KeyR') {
       ev.preventDefault()
-      e.setRecording(!e.recording)
+      s.launcher.toggleRecord()
     } else if (ev.code === 'KeyZ' || ev.code === 'KeyX') {
       s.pref({ octave: clamp(s.prefs.octave + (ev.code === 'KeyX' ? 1 : -1), -2, 2) })
     } else if (s.prefs.computer) {
@@ -81,6 +88,10 @@ export function shortcuts() {
     down.clear()
     if (s.dirty) s.save()
   }
+  function leave() {
+    if (s.launcher.busy) e.stop()
+    blur()
+  }
   function tab(ev: KeyboardEvent) {
     if (ev.key === 'Tab') document.documentElement.dataset.keyboard = '1'
   }
@@ -90,14 +101,14 @@ export function shortcuts() {
   window.addEventListener('keydown', onKeyDown)
   window.addEventListener('keyup', keyUp)
   window.addEventListener('blur', blur)
-  window.addEventListener('pagehide', blur)
+  window.addEventListener('pagehide', leave)
   window.addEventListener('keydown', tab, true)
   window.addEventListener('pointerdown', pointer, true)
   return () => {
     window.removeEventListener('keydown', onKeyDown)
     window.removeEventListener('keyup', keyUp)
     window.removeEventListener('blur', blur)
-    window.removeEventListener('pagehide', blur)
+    window.removeEventListener('pagehide', leave)
     window.removeEventListener('keydown', tab, true)
     window.removeEventListener('pointerdown', pointer, true)
   }

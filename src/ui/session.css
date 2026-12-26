@@ -1,0 +1,1512 @@
+/* Session transport and a single, scrollable bank of eight scene rows. */
+.session-on {
+  position: absolute;
+  top: calc(50% - 14px);
+  right: -5px;
+  background: #378358;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+.session-on.recording {
+  background: #e64934;
+}
+.session {
+  display: flex;
+  flex-direction: column;
+  --edge: clamp(14px, 1.6vw, 26px);
+  --scene-width: clamp(162px, 14vw, 212px);
+  --gutter: 6px;
+  padding: 0 var(--edge);
+}
+.session-head,
+.session-title,
+.session-tools,
+.session-actions,
+.session-field,
+.session-foot,
+.session-foot p,
+.session-link,
+.session-foot > div,
+.session-foot p span,
+.session-status,
+.session-rec,
+.take-info,
+.take-actions {
+  display: flex;
+  align-items: center;
+}
+.session-head,
+.session-foot,
+.session-status,
+.session-rec {
+  justify-content: space-between;
+  gap: 14px;
+}
+.session-head {
+  min-height: clamp(68px, 8.65vh, 88px);
+}
+.session-title {
+  gap: 6px;
+}
+.session-title h1 {
+  font:
+    660 24px/1.2 Space,
+    Inter,
+    sans-serif;
+  letter-spacing: -0.045em;
+}
+.session-title button.compact {
+  width: 24px;
+  color: var(--muted);
+}
+.session-title button.compact svg {
+  width: 16px;
+  height: 16px;
+}
+.session-beat {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  background: #292a28;
+  color: #ff8a4b;
+  font: 13px var(--mono);
+  letter-spacing: 0.02em;
+  border-radius: 7px;
+  padding: 0 10px;
+  margin-left: 9px;
+  gap: 3px;
+  border: 1px solid #191a19;
+  box-shadow:
+    inset 0 2px 4px #0005,
+    0 1px 0 white,
+    0 0 0 1px #aaa9a14d;
+}
+.session-beat span {
+  margin-right: 6px;
+}
+.session-beat i {
+  width: 4px;
+  height: 10px;
+  border-radius: 1px;
+  background: #595852;
+}
+.session-beat i.lit {
+  background: #ff682b;
+  box-shadow: 0 0 5px #fc7230a1;
+}
+.session-tools {
+  gap: clamp(12px, 1.6vw, 26px);
+}
+.session-field {
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 540;
+  color: #5b5b54;
+}
+.session-field .select {
+  height: 32px;
+  letter-spacing: -0.025em;
+}
+.source-picker.mic {
+  background: #ffe7dc;
+  color: #a53016;
+}
+.session-tools .switch-btn {
+  color: #484943;
+  font-size: 12px;
+}
+.session-actions,
+.take-actions {
+  gap: 8px;
+}
+.session-head .secondary,
+.session-head .dark-btn,
+.take-actions button {
+  font-size: 12px;
+  gap: 7px;
+  min-height: 34px;
+  padding: 0 13px;
+}
+.session-head .dark-btn:disabled {
+  opacity: 0.71;
+}
+.session-scroll {
+  display: flex;
+  flex: 1;
+  overflow-x: auto;
+  border-radius: 12px;
+  background: linear-gradient(130deg, #30312f, #242523);
+  box-shadow:
+    inset 0 2px 6px #000b,
+    0 1px 0 white,
+    0 0 0 1px #a4a39b;
+  border: 2px solid #222320;
+  scrollbar-width: thin;
+  scrollbar-color: #797971 #333432;
+}
+.session-board {
+  display: grid;
+  flex: 1;
+  min-width: calc(126px * var(--lanes) + var(--scene-width) + 20px);
+  padding: 0 10px;
+  gap: var(--gutter);
+  grid-template-rows: clamp(45px, 5.8vh, 58px) repeat(8, minmax(37px, 1fr)) clamp(41px, 5.1vh, 51px);
+}
+.session-row {
+  display: grid;
+  grid-template-columns: repeat(var(--lanes), minmax(0, 1fr)) var(--scene-width);
+  gap: var(--gutter);
+  min-width: 0;
+}
+.session-titles,
+.session-bottom {
+  color: #f2f0e9;
+}
+.session-track,
+.scene-heading,
+.session-controls,
+.session-mixer {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+  padding-inline: 9px;
+}
+.session-track,
+.session-controls {
+  container-type: inline-size;
+}
+.session-track {
+  position: relative;
+  justify-content: space-between;
+}
+.session-track::before {
+  content: '';
+  position: absolute;
+  height: 3px;
+  background: var(--lane);
+  left: 9px;
+  right: 9px;
+  bottom: 0;
+  border-radius: 3px;
+  opacity: 0;
+}
+.session-track.selected:before {
+  opacity: 1;
+}
+.session-track > button {
+  flex: 1;
+  justify-content: start;
+  gap: 9px;
+  min-width: 0;
+  height: 100%;
+}
+.session-track > button:hover {
+  color: white;
+}
+.session-track strong,
+.scene-trigger strong,
+.clip-detail strong {
+  font-weight: 630;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  line-height: 1.25;
+  letter-spacing: -0.018em;
+}
+.session-track > button svg {
+  color: color-mix(in srgb, var(--lane) 65%, white);
+}
+.track-index,
+.scene-index {
+  font: 11px/1 var(--mono);
+  letter-spacing: 0.01em;
+  color: #bdbeb6;
+}
+.track-index {
+  color: color-mix(in srgb, var(--lane) 65%, white);
+}
+.lane-switches {
+  display: flex;
+  gap: 4px;
+}
+.lane-switches button {
+  background: linear-gradient(#474844, #3e3f3a);
+  width: 24px;
+  height: 22px;
+  border-radius: 5px;
+  color: #d9d8ce;
+  font: 11px var(--mono);
+  box-shadow:
+    inset 0 1px 0 #fff2,
+    0 1px 2px #0006;
+  border: 1px solid #222320;
+}
+.lane-switches button:hover {
+  color: #fff;
+  background: #545652;
+}
+.lane-switches .muted[aria-pressed='true'] {
+  color: #351b0c;
+  background: #ff945e;
+}
+.lane-switches .solo[aria-pressed='true'] {
+  color: #322005;
+  background: #ffdf75;
+}
+.scene-heading,
+.session-mixer,
+.scene-trigger {
+  position: sticky;
+  right: 0;
+  z-index: 2;
+}
+.scene-heading,
+.session-mixer {
+  justify-content: center;
+  text-transform: uppercase;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.09em;
+  color: #d1d1c8;
+  background: #292a28;
+  border-radius: 7px;
+}
+.session-mixer {
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+  font-weight: 550;
+}
+.session-mixer:hover {
+  color: #fff;
+}
+.scene-trigger,
+.session-slot {
+  min-width: 0;
+  display: flex;
+  border-radius: 7px;
+  position: relative;
+  box-shadow:
+    inset 0 1px 0 #fff6,
+    0 2px 2px #0006;
+  border: 1px solid #1c1d1b;
+  overflow: hidden;
+}
+.session-slot {
+  container-type: inline-size;
+  background: linear-gradient(
+    170deg,
+    color-mix(in srgb, var(--lane) 49%, #fffff5),
+    color-mix(in srgb, var(--lane) 66%, #faf9ea)
+  );
+  color: color-mix(in srgb, var(--lane) 33%, #0f0e0a);
+}
+.session-slot:not(.empty):hover {
+  filter: brightness(1.07);
+}
+.session .session-slot:focus-within,
+.session .scene-trigger:focus-within {
+  outline: 1px solid #faf7ef;
+  outline-offset: 1px;
+}
+.session-slot .slot-main:focus-visible,
+.session-slot .slot-more:focus-visible,
+.scene-trigger .fire-scene:focus-visible,
+.scene-trigger .slot-more:focus-visible {
+  outline: 2px solid #fc6024;
+  outline-offset: -3px;
+}
+.session-slot.playing,
+.session-slot.stopping {
+  background: linear-gradient(145deg, #b4e4c2, #86cd9f);
+  color: #113e24;
+}
+.session-slot.playing {
+  box-shadow:
+    inset 0 1px 0 #effff699,
+    0 0 0 1px #74bf8e;
+}
+.session-slot.queued,
+.session-slot.armed {
+  background: linear-gradient(135deg, #ffda96, #ffb34a);
+  color: #49270c;
+}
+.session-slot.recording {
+  background: linear-gradient(140deg, #f68e7d, #fd6757);
+  color: #421c18;
+}
+.slot-progress {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background: #135c3136;
+  transform-origin: left;
+  transform: scaleX(var(--progress, 0));
+  border-right: 2px solid #1349269a;
+}
+.recording .slot-progress,
+.armed .slot-progress {
+  background: #af1c1133;
+}
+.session-slot.moving::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  width: 100%;
+  background: currentColor;
+  opacity: 0.58;
+  transform-origin: left;
+  transform: scaleX(var(--progress, 0));
+}
+.session-slot.empty {
+  border-color: #242523;
+  background: linear-gradient(130deg, #40413e, #393937);
+  box-shadow:
+    inset 0 1px 1px #ffffff0a,
+    0 1px 1px #10111047;
+  color: #8a8c83;
+}
+.session-slot.empty.selected-lane {
+  background: linear-gradient(120deg, #484641, #423f3c);
+  color: #e2a386;
+}
+.session-slot.empty:hover {
+  background: #514e48;
+  color: #ff9c70;
+}
+.slot-main,
+.fire-scene {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 0 3px 0 11px;
+}
+.empty .slot-main {
+  justify-content: center;
+  padding: 0 0 0 28px;
+}
+.empty-icon {
+  display: flex;
+  align-items: center;
+}
+.empty .slot-main:hover .empty-icon svg {
+  fill: currentColor;
+}
+.clip-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  flex: none;
+}
+.playing .clip-icon,
+.recording .clip-icon {
+  color: #f2fff5;
+  background: #226641;
+  border-radius: 50%;
+  width: 21px;
+  height: 21px;
+}
+.recording .clip-icon {
+  color: #fff0ea;
+  background: #b42719;
+}
+.playing .clip-icon svg,
+.recording .clip-icon svg {
+  width: 9px;
+  height: 9px;
+}
+.clip-detail {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 3px;
+}
+.clip-detail strong {
+  display: block;
+  max-width: 100%;
+}
+.clip-detail > span {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font: 10.5px/1 var(--mono);
+  opacity: 0.76;
+  letter-spacing: 0;
+}
+.clip-print {
+  flex: 0 0 34%;
+  height: 58%;
+  opacity: 0.66;
+  margin-left: auto;
+  max-height: 50px;
+  max-width: 172px;
+  min-width: 0;
+}
+.slot-more {
+  z-index: 1;
+  width: 28px;
+  color: currentColor;
+  opacity: 0.64;
+  align-self: stretch;
+  flex: none;
+  border-radius: 4px;
+}
+.slot-more:hover,
+.slot-more.popup-open {
+  background: #0001;
+  opacity: 1;
+}
+.empty .slot-more {
+  opacity: 0;
+}
+.empty:hover .slot-more,
+.empty .slot-more:focus-visible,
+.empty .slot-more.popup-open {
+  opacity: 0.8;
+}
+.empty .slot-more:hover {
+  background: #fff1;
+}
+.scene-trigger {
+  color: #302f29;
+  background: linear-gradient(#f6f4ec, #dad9d0);
+  position: sticky;
+  right: 0;
+}
+.scene-trigger.vacant {
+  background: linear-gradient(#585954, #50514c);
+  box-shadow: inset 0 1px #fff1;
+  color: #c3c3b9;
+}
+.scene-trigger.active {
+  background: #a4e6b8;
+  color: #103c21;
+}
+.scene-trigger.waiting {
+  background: #ffd386;
+  color: #4d2905;
+}
+.fire-scene {
+  gap: 10px;
+}
+.fire-scene .scene-index {
+  color: currentColor;
+  opacity: 0.67;
+  margin-right: 3px;
+}
+.fire-scene strong {
+  font-size: 12px;
+  font-weight: 630;
+}
+.scene-trigger.vacant button:disabled {
+  opacity: 0.72;
+}
+.scene-trigger:not(.vacant):hover {
+  filter: brightness(1.06);
+}
+.scene-trigger.active .fire-scene svg {
+  color: #237341;
+}
+.session-controls {
+  gap: 18px;
+}
+.session-controls button {
+  height: 100%;
+  color: #dadad3;
+  font-size: 12px;
+  font-weight: 550;
+}
+.session-controls button:hover:enabled {
+  color: white;
+}
+.session-controls button:disabled {
+  opacity: 0.53;
+}
+.session-controls input.range {
+  min-width: 0;
+  --accent: color-mix(in srgb, var(--lane) 68%, white);
+}
+.session-controls input.range::-webkit-slider-runnable-track {
+  height: 4px;
+  background: linear-gradient(to right, var(--accent) var(--fill), #535450 var(--fill));
+  box-shadow: inset 0 1px 1px #0004;
+}
+.session-controls input.range::-webkit-slider-thumb {
+  background: linear-gradient(#f6f6ef, #c1c3b8);
+  width: 14px;
+  height: 14px;
+}
+.session-foot {
+  min-height: clamp(49px, 6vh, 65px);
+  font-size: 12px;
+  letter-spacing: -0.02em;
+  color: #606059;
+  font-weight: 490;
+}
+.session-foot p,
+.session-foot > div {
+  gap: 21px;
+}
+.session-foot p span,
+.session-link {
+  gap: 7px;
+}
+.session-link {
+  font-weight: 590;
+  color: #4a4a44;
+  padding-block: 10px;
+}
+.session-link:hover {
+  color: #181815;
+}
+.session-menu {
+  min-width: 208px;
+  max-width: min(272px, calc(100vw - 20px));
+}
+.session-menu .fine {
+  font-size: 11.5px;
+  margin: 8px 10px;
+}
+.session-menu .menu-label,
+.clip-summary strong {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.clip-summary {
+  display: flex;
+  flex-direction: column;
+  padding: 2px 10px 9px;
+  gap: 4px;
+}
+.clip-summary span {
+  color: #65665f;
+  font-size: 12px;
+}
+.session-status {
+  margin-bottom: 10px;
+  font-size: 12px;
+  font-weight: 590;
+  padding: 0 4px;
+}
+.session-status > button {
+  min-height: 30px;
+}
+.session-status > button:first-child {
+  color: #296541;
+}
+.session-status > button:hover {
+  text-decoration: underline;
+}
+.session-status .session-rec {
+  margin: 0;
+  flex: 1;
+}
+.session-rec {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  background: #fee9e2;
+  border: 1px solid #deafa2;
+  border-radius: 10px;
+  position: relative;
+  overflow: hidden;
+  z-index: 4;
+  gap: 20px;
+}
+.session-rec > div:not(.take-progress) {
+  position: relative;
+}
+.take-progress {
+  position: absolute;
+  inset: 0;
+  transform-origin: left;
+  transform: scaleX(0);
+  background: #fbc9ba;
+  pointer-events: none;
+}
+.take-info {
+  gap: 10px;
+  color: #70291a;
+}
+.take-info > i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #ea4629;
+  flex: none;
+}
+.take-info > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.take-info strong {
+  font-size: 13px;
+}
+.take-info span {
+  font-size: 11px;
+  color: #883f30;
+}
+.session-keys {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 5px;
+  max-width: 680px;
+}
+.session-keys button {
+  touch-action: none;
+  min-height: 37px;
+  border-radius: 6px;
+  font-weight: 650;
+  color: #44443f;
+  font-size: 12px;
+  background: linear-gradient(140deg, #fefdf7, #e2e1d9);
+  box-shadow:
+    inset 0 1px #fff8,
+    0 2px #8b7d74,
+    0 3px 4px #7b2f1829;
+  border: 1px solid #a9988f;
+  overflow: hidden;
+}
+.session-keys button.root {
+  background: #ffa161;
+  color: #632606;
+  border-color: #d97237;
+}
+.session-keys button.held,
+.session-keys button:active {
+  background: var(--accent);
+  color: white;
+  box-shadow: inset 0 1px 3px #0003;
+}
+.session-level {
+  height: 10px;
+  border-radius: 4px;
+  background: #2d302b;
+  overflow: hidden;
+  flex: 1;
+  min-width: 70px;
+  width: 100%;
+}
+.session-rec .session-level {
+  max-width: 470px;
+}
+.session-level span {
+  display: block;
+  height: 100%;
+  transform-origin: left;
+  transform: scaleX(0);
+  background: linear-gradient(90deg, #429969, #86dd97 74%, #ffab5b);
+}
+.session-input {
+  width: 302px;
+}
+.session-input-options {
+  padding: 12px;
+  display: grid;
+  gap: 14px;
+}
+.session-input-options select {
+  width: 100%;
+  max-width: 100%;
+  height: 34px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding-inline: 8px;
+  font-size: 12px;
+}
+.session-input-buttons {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.session-input-buttons button {
+  min-height: 33px;
+  font-size: 12px;
+  padding: 0 12px;
+}
+.session-input-options .fine {
+  margin: 0;
+}
+.session-help .dialog-body {
+  display: grid;
+  gap: 16px;
+}
+.session-help h3 {
+  font-size: 14px;
+  margin-bottom: 6px;
+}
+.session-help p {
+  font-size: 13px;
+  line-height: 1.55;
+  color: #575852;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .session-slot.queued .clip-icon,
+  .session-slot.stopping .clip-icon,
+  .session-slot.armed .clip-icon,
+  .scene-trigger.waiting .fire-scene svg,
+  .take-info > i {
+    animation: cue-pulse 0.7s ease-in-out infinite alternate;
+  }
+  @keyframes cue-pulse {
+    100% {
+      opacity: 0.3;
+    }
+  }
+}
+@container (max-width:224px) {
+  .clip-print {
+    flex-basis: 23%;
+    height: 50%;
+  }
+  .slot-main {
+    gap: 6px;
+    padding-left: 8px;
+  }
+  .clip-detail strong {
+    font-size: 12px;
+  }
+  .session-track > button {
+    gap: 6px;
+  }
+}
+@container (max-width:192px) {
+  .clip-print,
+  .session-track > button svg {
+    display: none;
+  }
+  .session-track > button {
+    gap: 6px;
+  }
+  .session-track strong {
+    font-size: 12px;
+  }
+  .slot-main {
+    gap: 5px;
+    padding-left: 6px;
+  }
+  .slot-more {
+    width: 23px;
+  }
+  .empty .slot-main {
+    padding-left: 23px;
+  }
+}
+@container (max-width:150px) {
+  .track-index,
+  .session-controls button span {
+    display: none;
+  }
+  .lane-switches button {
+    width: 20px;
+    height: 21px;
+  }
+  .clip-detail strong {
+    font-size: 11px;
+  }
+  .slot-main {
+    padding-left: 4px;
+    gap: 3px;
+  }
+  .clip-icon {
+    width: 15px;
+  }
+}
+.session-head .select {
+  background: linear-gradient(#fcfbf8, #f2f1ec);
+  border: 1px solid #cecdc6;
+  box-shadow: 0 1px 2px #17170f0d;
+  font-weight: 590;
+}
+.session-head .select:hover {
+  background: #edece7;
+}
+.session-head .source-picker.mic {
+  background: #ffe7dc;
+  border-color: #f3bfae;
+}
+@media (min-width: 671px) and (max-width: 1190px) {
+  .nav-bar nav {
+    gap: clamp(7px, 1.1vw, 13px);
+  }
+  .view-tab {
+    gap: 5px;
+    padding-inline: 1px;
+    font-size: 13px;
+  }
+  .nav-right .divider {
+    margin-inline: 4px;
+  }
+  .nav-bar {
+    gap: 7px;
+  }
+  .track-menu span {
+    max-width: 82px;
+  }
+}
+@media (min-width: 671px) and (max-width: 950px) {
+  .nav-right .divider:last-of-type,
+  .nav-right > .icon-button:last-child {
+    display: none;
+  }
+  .nav-bar nav {
+    gap: clamp(9px, 1.4vw, 14px);
+  }
+  .view-tab {
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12px;
+  }
+  .view-tab.active::after {
+    bottom: 4px;
+  }
+  .view-tab .scene-on,
+  .view-tab .session-on {
+    position: absolute;
+    top: calc(50% - 19px);
+    right: 5px;
+  }
+  .nav-right .track-menu {
+    gap: 5px;
+    padding-inline: 5px;
+  }
+  .nav-right .icon-button {
+    width: 26px;
+  }
+}
+@media (min-width: 671px) and (max-width: 738px) {
+  .nav-bar nav {
+    gap: 8px;
+  }
+  .view-tab {
+    font-size: 11.5px;
+  }
+  .nav-right .track-menu span {
+    max-width: 64px;
+  }
+  .nav-right .divider {
+    margin-inline: 3px;
+  }
+  .midi-connect {
+    padding-inline: 2px;
+  }
+}
+@media (max-width: 585px) {
+  .nav-bar nav {
+    gap: 4px;
+  }
+  .view-tab {
+    flex-direction: column;
+    gap: 4px;
+    font-size: 11.5px;
+    padding: 0 2px;
+  }
+  .view-tab svg {
+    width: 17px;
+    height: 17px;
+  }
+  .view-tab .session-on,
+  .view-tab .scene-on {
+    position: absolute;
+    top: 10px;
+    right: 4px;
+  }
+}
+@media (max-width: 380px) {
+  .view-tab {
+    font-size: 10.5px;
+    padding-inline: 1px;
+  }
+  .nav-bar nav {
+    gap: 2px;
+  }
+}
+@media (max-width: 345px) {
+  .view-tab {
+    font-size: 10px;
+  }
+}
+@media (max-height: 775px) and (min-width: 951px) {
+  .session {
+    --gutter: 4px;
+  }
+  .session-head {
+    min-height: 64px;
+  }
+  .session-foot {
+    min-height: 44px;
+  }
+}
+@media (max-width: 1090px) {
+  .session-head {
+    gap: 8px;
+  }
+  .session-field {
+    gap: 6px;
+  }
+  .session-tools {
+    gap: 12px;
+  }
+  .session-field .select {
+    padding-inline: 7px;
+  }
+  .session-title h1 {
+    font-size: 23px;
+  }
+  .session-foot p,
+  .session-foot > div {
+    gap: 13px;
+  }
+  .session-foot {
+    font-size: 11.5px;
+  }
+  .session-beat {
+    margin-left: 4px;
+  }
+  .session-keys button {
+    font-size: 11px;
+  }
+}
+@media (max-width: 1010px) {
+  .session {
+    --edge: 14px;
+    --gutter: 5px;
+    --scene-width: 145px;
+  }
+  .session-beat {
+    display: none;
+  }
+  .session-actions button {
+    padding-inline: 10px;
+  }
+  .session-foot p span:nth-child(3) {
+    display: none;
+  }
+  .fire-scene {
+    gap: 6px;
+    padding-left: 8px;
+  }
+  .scene-index {
+    font-size: 10px;
+  }
+  .session-track,
+  .session-controls {
+    padding-inline: 6px;
+    gap: 5px;
+  }
+  .session-track.selected::before {
+    left: 6px;
+    right: 6px;
+  }
+  .session-controls {
+    gap: 11px;
+  }
+  .session-keys {
+    gap: 4px;
+  }
+}
+@media (max-width: 890px) {
+  .session-head {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    padding-block: 10px;
+    gap: 7px;
+  }
+  .session-actions {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .session-title .session-beat {
+    display: flex;
+  }
+  .session-tools {
+    grid-column: 1/-1;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .session-foot {
+    flex-wrap: wrap;
+    gap: 5px;
+    padding-block: 8px;
+    min-height: 44px;
+  }
+  .session-foot > div {
+    margin-left: auto;
+  }
+  .session-foot .session-link {
+    padding-block: 5px;
+  }
+  .session-rec {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 8px 10px;
+  }
+  .session-keys {
+    order: 3;
+    min-width: 100%;
+    max-width: none;
+  }
+  .session-rec.compact {
+    flex-wrap: nowrap;
+  }
+  .session-title h1 {
+    font-size: 21px;
+  }
+  .session {
+    --scene-width: 130px;
+    --gutter: 4px;
+  }
+  .session-board {
+    min-width: calc(108px * var(--lanes) + var(--scene-width) + 16px);
+    padding: 0 8px;
+  }
+  .scene-trigger strong {
+    font-size: 11px;
+  }
+  .scene-index {
+    display: none;
+  }
+  .lane-switches button {
+    width: 19px;
+  }
+  .session-track {
+    padding-inline: 4px;
+  }
+  .session-controls {
+    gap: 10px;
+  }
+  .session-track strong {
+    font-size: 11.5px;
+  }
+  .slot-main .clip-icon {
+    width: 14px;
+  }
+  .slot-main .clip-icon svg {
+    width: 11px;
+    height: 11px;
+  }
+  .slot-main .clip-icon:has(svg[fill]) {
+    background: none;
+    color: inherit;
+  }
+  .clip-detail > span {
+    font-size: 10px;
+  }
+}
+@media (max-width: 670px) {
+  .session {
+    --edge: 10px;
+    --scene-width: 90px;
+    --gutter: 4px;
+    min-height: unset;
+    border-radius: 14px;
+  }
+  .session-board {
+    min-width: calc(86px * var(--lanes) + var(--scene-width) + 12px);
+    padding: 0 6px;
+    grid-template-rows: 48px repeat(8, clamp(40px, 5.7svh, 55px)) 36px;
+  }
+  .session-scroll {
+    border-radius: 9px;
+  }
+  .scene-heading,
+  .session-mixer {
+    font-size: 10px;
+    gap: 4px;
+    padding-inline: 2px;
+  }
+  .scene-heading svg,
+  .session-mixer svg:first-child {
+    display: none;
+  }
+  .scene-trigger {
+    display: flex;
+    align-items: stretch;
+  }
+  .fire-scene {
+    padding: 0 0 0 7px;
+    gap: 6px;
+  }
+  .fire-scene strong {
+    display: none;
+  }
+  .scene-index {
+    display: block;
+    font-size: 11px;
+  }
+  .session-head {
+    padding: 10px 1px;
+    gap: 10px;
+  }
+  .session-title {
+    gap: 4px;
+  }
+  .session-head .secondary,
+  .session-head .dark-btn,
+  .take-actions button {
+    min-height: 32px;
+    font-size: 11px;
+    gap: 4px;
+    padding-inline: 9px;
+  }
+  .session-beat {
+    font-size: 11px;
+    height: 29px;
+  }
+  .session-tools {
+    gap: 5px;
+  }
+  .session-field {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+  }
+  .session-field > span {
+    font-size: 10.5px;
+  }
+  .session-tools .switch-btn {
+    flex-direction: column-reverse;
+    gap: 11px;
+    font-size: 10.5px;
+    align-self: start;
+    padding-top: 1px;
+  }
+  .session-field .select {
+    font-size: 11px;
+  }
+  .session-foot {
+    gap: 0;
+  }
+  .session-foot p,
+  .session-foot > div {
+    font-size: 11px;
+    line-height: 1.3;
+  }
+  .session-foot p {
+    gap: 7px;
+  }
+  .session-foot p span {
+    gap: 4px;
+  }
+  .session-track {
+    flex-direction: column;
+    gap: 2px;
+    justify-content: center;
+    padding: 4px 1px;
+  }
+  .session-track.selected:before {
+    left: 4px;
+    right: 4px;
+    height: 2px;
+  }
+  .session-track > button {
+    height: 21px;
+    max-width: 100%;
+    justify-content: center;
+    flex: initial;
+  }
+  .session-track strong {
+    font-size: 11.5px;
+  }
+  .lane-switches {
+    display: none;
+  }
+  .session-controls {
+    padding-inline: 5px;
+    gap: 6px;
+  }
+  .session-controls button {
+    min-width: 17px;
+  }
+  .session-status {
+    flex-wrap: wrap;
+    font-size: 11px;
+    gap: 4px;
+  }
+  .session-status .session-rec {
+    flex: 1 0 100%;
+  }
+  .take-info strong {
+    font-size: 12px;
+  }
+  .session-rec .session-level {
+    order: 3;
+    min-width: 100%;
+  }
+  .session-rec {
+    position: sticky;
+    top: 6px;
+  }
+  .session-rec.compact {
+    flex-wrap: wrap;
+  }
+  .session-keys button {
+    font-size: 10px;
+  }
+  .session-rec .take-actions {
+    gap: 5px;
+  }
+  .session-rec .take-actions button {
+    padding-inline: 6px;
+  }
+  .session-slot,
+  .scene-trigger {
+    border-radius: 6px;
+  }
+  .clip-detail strong {
+    max-width: 100%;
+    font-weight: 635;
+  }
+  .slot-main {
+    gap: 3px;
+    padding-inline: 3px;
+  }
+  .slot-more {
+    width: 22px;
+  }
+  .empty .slot-more {
+    opacity: 0.75;
+  }
+  .session .empty .slot-main {
+    padding-left: 15px;
+  }
+}
+@media (max-width: 530px) {
+  .session {
+    --scene-width: 62px;
+    --edge: 8px;
+    --gutter: 3px;
+  }
+  .session-board {
+    min-width: calc(60px * var(--lanes) + var(--scene-width) + 12px);
+    padding: 0 4px;
+    grid-template-rows: 35px repeat(8, clamp(43px, 5.7svh, 53px)) 33px;
+  }
+  .session-title .session-beat {
+    margin: 0;
+    gap: 2px;
+    padding-inline: 6px;
+  }
+  .session-title .session-beat span {
+    margin-right: 2px;
+  }
+  .session-title .session-beat i {
+    width: 3px;
+  }
+  .session-tools .select {
+    height: 30px;
+  }
+  .session-slot:not(.empty) .slot-main {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    padding: 4px;
+    gap: 4px;
+    text-align: left;
+  }
+  .slot-main .clip-icon {
+    width: 13px;
+    height: 12px;
+  }
+  .slot-main .clip-detail {
+    gap: 1px;
+  }
+  .clip-detail strong {
+    font-size: 10.25px;
+  }
+  .clip-detail > span {
+    display: none;
+  }
+  .slot-more {
+    position: absolute;
+    right: 0;
+    top: 0;
+    width: 24px;
+    height: 23px;
+    opacity: 0.8;
+  }
+  .slot-more svg {
+    width: 14px;
+  }
+  .session .empty .slot-main {
+    padding-left: 0;
+  }
+  .session .empty .slot-more {
+    opacity: 0.57;
+  }
+  .session .empty-icon {
+    margin-top: 5px;
+  }
+  .session-track strong {
+    font-weight: 590;
+    font-size: 10.5px;
+  }
+  .scene-heading,
+  .session-mixer {
+    letter-spacing: 0;
+    font-size: 10px;
+  }
+  .session-mixer svg:last-child {
+    display: none;
+  }
+  .fire-scene {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 4px;
+    padding: 4px;
+  }
+  .fire-scene .scene-index {
+    font-size: 10px;
+    opacity: 0.9;
+  }
+  .fire-scene svg {
+    height: 12px;
+    width: 12px;
+  }
+  .session-foot p {
+    width: 100%;
+    justify-content: space-between;
+    min-height: 22px;
+    font-size: 10.5px;
+  }
+  .session-foot > div {
+    width: 100%;
+    justify-content: flex-end;
+    gap: 10px;
+  }
+  .session-foot .session-link {
+    font-size: 10.5px;
+  }
+  .session-controls {
+    justify-content: center;
+    gap: 3px;
+    padding: 0;
+  }
+  .session-controls button {
+    min-width: 24px;
+  }
+  .session-controls input {
+    margin-right: 6px;
+  }
+  .session-controls input.range::-webkit-slider-thumb {
+    width: 11px;
+    height: 11px;
+    margin-top: -3.5px;
+  }
+  .session-rec {
+    padding-inline: 6px;
+    gap: 7px;
+  }
+  .take-info {
+    gap: 5px;
+  }
+  .take-info > div {
+    min-width: 0;
+  }
+  .take-info strong {
+    font-size: 11px;
+    max-width: 136px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .take-info span {
+    font-size: 10px;
+  }
+  .session-keys {
+    gap: 2px;
+  }
+  .session-keys button {
+    min-height: 39px;
+    font-size: 9.5px;
+  }
+}
+@media (max-width: 434px) {
+  .session-title .session-beat i,
+  .session-title .session-beat span + i {
+    display: none;
+  }
+  .session-title .session-beat span {
+    margin: 0;
+  }
+  .session-title h1 {
+    font-size: 19px;
+  }
+  .session-title .session-beat {
+    height: 24px;
+  }
+  .session .session-field .select {
+    padding-inline: 6px;
+    gap: 4px;
+  }
+  .session-actions {
+    gap: 4px;
+  }
+  .session .session-actions button {
+    padding-inline: 6px;
+  }
+  .session {
+    --scene-width: 51px;
+  }
+  .session .session-controls input {
+    display: none;
+  }
+  .session-controls button {
+    width: 100%;
+  }
+  .session-controls button span {
+    display: inline;
+    font-size: 10px;
+  }
+  .session-controls button {
+    gap: 4px;
+  }
+}
+@media (max-width: 366px) {
+  .session {
+    --edge: 6px;
+    --scene-width: 44px;
+    --gutter: 2px;
+  }
+  .session-head .session-title .session-beat {
+    display: none;
+  }
+  .session-board {
+    min-width: calc(53px * var(--lanes) + var(--scene-width) + 10px);
+  }
+  .session .source-picker svg:first-child {
+    display: none;
+  }
+  .session .session-field .select {
+    font-size: 10.5px;
+  }
+  .session-foot p span {
+    font-size: 9.5px;
+  }
+  .scene-heading {
+    font-size: 9px;
+  }
+  .session-foot > div {
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .session-foot button {
+    font-size: 10px;
+  }
+  .take-info strong {
+    max-width: 100px;
+  }
+}

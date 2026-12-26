@@ -13,6 +13,8 @@
     "test:midi": "node test/midi.mjs && node test/controllers.mjs && node test/pad-play.mjs",
     "build:pages": "npm run typecheck && vite build --outDir docs && node scripts/verify-pages.mjs",
     "build:portable": "npm run build && node scripts/standalone.mjs",
+    "test:session": "node test/session.mjs && node test/session-input.mjs",
+    "test:effects": "node test/effects.mjs",
     "test:samples": "node test/samples.mjs",
     "test:exports": "node test/export-check.mjs",
     "test:pages": "node test/pages.mjs",

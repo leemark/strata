@@ -4,7 +4,7 @@
 
 ![Strata with the Solar Drift patch, full synthesizer controls and keyboard](screenshots/strata.png)
 
-[Connect a MIDI controller](#connect-a-midi-controller) · [Hardware mappings](MIDI.md#controller-reference) · [Run locally](#run-locally)
+[Record a loop](#record-a-loop) · [Mixer effects](#mixer-effects) · [Connect a MIDI controller](#connect-a-midi-controller) · [Hardware mappings](MIDI.md#controller-reference) · [Run locally](#run-locally)
 
 <details>
 <summary>See the soundscape mixer</summary>
@@ -19,14 +19,17 @@ Press **Play** to hear *First Light*, an editable four-track session. Open the p
 
 - **Synth** has 16 factory patches, three drum kits and room for your own presets. Play the keys with a mouse, touch, the typing keyboard or a Web MIDI controller. Drag a knob up to turn it, hold Shift for smaller adjustments, click the displayed value to type, or double-click the knob to reset it.
 - **Pads** gives you a playable 8×8 grid. Choose a root and scale, play one-finger chords, finger-drum or program steps. The eight Performance knobs mirror the hardware assignments.
+- **[Session](https://leemark.github.io/strata/#session)** launches loops and scenes. Record synth, drum or audio clips directly into the grid.
 - **Soundscapes** blends six ambient loops. Add a local recording by dropping it onto this view or choosing **Import audio**. Trim, crossfade, reverse and adjust its speed without changing the original file.
 - **Sequencer** records notes on a sixteenth-note grid. Draw and drag notes, resize them from the right edge or program a drum pattern. A project supports up to eight instrument tracks and 32 bars.
-- **Mixer** controls pan, mute, solo and gain for each instrument and enabled soundscape. The master fader controls the stereo output.
+- **[Mixer](https://leemark.github.io/strata/#mixer)** controls pan, mute, solo, gain, delay and reverb for each track and enabled soundscape. The master strip has its own effects and output level.
 
 | Key | Action |
 | --- | --- |
 | Space | Play or pause |
-| R | Start or finish recording notes |
+| R | Start or finish recording |
+| V | Open Session |
+| Shift + F | Open or close the effects rack |
 | M | Open MIDI devices |
 | Shift + M | Start or finish MIDI Learn |
 | Shift + Esc | Stop all sounds and reset performance controls |
@@ -40,6 +43,32 @@ Press **Play** to hear *First Light*, an editable four-track session. Open the p
 | Esc | Close a dialog or stop playback |
 | ? | Show keyboard shortcuts |
 
+## Record a loop
+
+[Open Session](https://leemark.github.io/strata/#session) or press **V**. Each column is a track and each row is a scene. Try **First Light** in the Scenes column to start all four parts. Tap a colored clip to launch or stop it. Tap again while it is queued to cancel. The **Launch** setting determines when a change happens. Launching a whole scene stops any tracks with an empty slot in that row.
+
+![Strata Session with clips, eight scenes and track controls](screenshots/session.png)
+
+1. Select a track and set **Length** to 1, 2, 4, 8 or 16 bars. Press an empty slot. With **Count-in** on, a stopped transport counts four beats. During playback recording begins on the next bar.
+2. Play notes with the pads, MIDI, or the computer keys. Each take records one track. The clip starts looping when the take ends. **Finish** closes a new loop at the end of the current bar. **Cancel** discards the take.
+3. Use the slot’s **…** menu to overdub notes, duplicate or rename a clip, import audio or clear the slot. **Stop all** follows the launch timing. The transport’s square stops immediately and rewinds.
+4. Open **Effects** to shape the selected channel while launching clips. Instruments and effects stay editable. Switch to Mixer to see all channel strips while the clips continue. During Session playback, your grid can still launch clips and scenes in Mixer.
+
+For a microphone or interface, use **+ Track → Audio input** or select an existing track and choose **Input → Mic or interface**. Click **Check input** and allow microphone access. Select a device and stereo, input 1 or input 2, check the meter, then click **Done**. Wear headphones for the click. The input is recorded dry and never fed to your speakers. Strata releases the microphone when the check or take ends. Input choices stay in this open project until you reload or change projects.
+
+Use the slot menu to copy notes between Session and the sequencer. **Send mix to sequencer** replaces the piano roll with the playing note clips. It leaves the Session grid in place and supports Undo. For audio or mixed scenes, export a WAV. Audio loops fit the chosen number of bars by changing playback speed and pitch together.
+
+## Mixer effects
+
+[Open the effects rack](https://leemark.github.io/strata/#effects) or choose **Mixer → FX** on a strip. Drag **Delay** or **Reverb** on the strip for a quick change. Choose **Wide echoes** or **Glass hall** from **FX presets** to hear an example. **Bypass** lets you compare with the dry channel. The reset arrow clears delay and reverb while keeping the synth chorus setting. A synth preset saves its effects with the instrument, so changing patches also loads that patch’s effects. Master and soundscape settings stay in the project.
+
+![Strata Mixer showing separate channel controls, stereo levels and the delay and reverb rack](screenshots/mixer.png)
+
+- **Delay** syncs to tempo, including dotted (D) and triplet (T) values. Turn Sync off to set 10–2,000 ms directly. Feedback controls how long repeats last, Tone softens high frequencies and Ping-pong alternates left and right.
+- **Reverb** has six decay times from 0.5 to 8 seconds. Pre-delay separates the dry attack from the reflections. Turn Tone down for a darker room.
+- Both effects have their own power switches. Track effects follow that channel’s level. A separate **Master → FX** rack processes the full mix. On phones, tap the Delay and Reverb tabs to switch panels.
+- Use **Shift + F** in Session to open effects without leaving the grid. With the rack open, the Push 2 or Launchkey’s first four knobs control delay and the next four control reverb. See [hardware controls](MIDI.md#session-and-effects) for the order.
+
 ## Connect a MIDI controller
 
 1. Plug in your controller. Open [Strata](https://leemark.github.io/strata/) directly in desktop Chrome or Edge. Select **MIDI → Connect MIDI** and allow access. Every enabled input can play at once.
@@ -51,8 +80,9 @@ Press **Play** to hear *First Light*, an editable four-track session. Open the p
 
 | Controller | Start here |
 | --- | --- |
-| Ableton Push 2 | With Live closed, use the Live port. With Live running, switch to User mode and use the free User port. Press Note for performance or Session for Steps. |
-| Original Launchpad, S, Mini MK1 or Mini MK2 | Use the standard X–Y layout. The bottom-left pad sends 112. Up/down change the octave and left/right change presets. |
+| Ableton Push 2 | With Live closed, use the Live port. With Live running, switch to User mode and use the free User port. Press Session to launch clips, Note to play or Shift + Session for Steps. |
+| Original Launchpad, S, Mini MK1 or Mini MK2 | Use the standard X–Y layout. The bottom-left pad sends 112. Press Session to launch clips or User 1 to play. |
+| Launchpad MK2, X or Mini MK3 | Choose the matching RGB grid layout. On X or Mini MK3 use Programmer mode. The bottom-left pad sends 11. |
 | Launchkey with pads | Enable the regular MIDI input. Leave the keys on a synth and set the pads to Drum mode, normally on channel 10. Strata sends the pads to the first drum track and adds one on the first drum hit if there is room. |
 
 [The controller guide](MIDI.md) covers supported layouts, optional lights, mapping defaults and troubleshooting. Device settings and mappings stay in this browser. Selecting a controller edits its settings without disabling the others. Pad lights require a separate, explicit output selection each time.
@@ -61,11 +91,11 @@ Press **Play** to hear *First Light*, an editable four-track session. Open the p
 
 Sessions, presets and imported recordings are stored in this browser. No account is required. The app processes audio locally. It does not upload project files or recordings to GitHub. The six built-in soundscapes are downloaded from this site as needed.
 
-**Export → Project** saves an editable `.strata.json` file, including the original audio for imported layers. Use **Import project** on another device or site to restore it. Export a backup before clearing site data, changing browsers or leaving a private browsing session.
+**Export → Project** saves an editable `.strata.json` file, including Session clips, effects and original audio for recorded loops and imported layers. Use **Import project** on another device or site to restore it. Export a backup before clearing site data, changing browsers or leaving a private browsing session.
 
-- **WAV** renders the mix as 16-bit stereo audio at 44.1 or 48 kHz, with optional repeats and effects tails. Mute and solo affect the bounce.
-- **MIDI** exports all note tracks, velocity, tempo and swing. Assign instruments in your destination DAW.
-- **Imported audio** can include up to six recordings per project, each 150 ms to two minutes and up to 24 MiB, with a combined limit of 48 MiB. WAV and MP3 are good choices. Other codecs depend on browser support.
+- **WAV** renders the sequencer, a scene or the playing clips as 16-bit stereo audio at 44.1 or 48 kHz, with optional repeats and effects tails. Mute and solo affect the bounce. Turn off **Include release and effects tail** for an exact bar-length loop. With it on, the dialog shows the calculated duration including up to 24 seconds of decay.
+- **MIDI** exports the selected source’s notes, velocity, tempo and swing. Audio clips and effects are excluded. Assign instruments in your destination DAW.
+- **Audio files** can be 150 ms to two minutes long and up to 24 MiB each. Six imported soundscape layers and the Session grid share a 48 MiB project limit. Duplicated clips share their original file. WAV and MP3 are good choices. Other codecs depend on browser support.
 
 ## Run locally
 
@@ -90,7 +120,7 @@ npm run build:pages
 npm run test:pages
 ```
 
-The last command runs the built site under `/strata/` on an ephemeral localhost port and exercises desktop and touch controls, playback, note recording, simulated Push 2, Launchpad and Launchkey ports, MIDI Learn, device removal, multi-touch pads, sample import, project round trips and exports. It uses Chromium at `/usr/bin/chromium` by default. Set `CHROME_PATH` for another installation. Run `npm run test:midi` with the dev server running for just the controller and pad checks. Set `APP_URL` to exercise another build. The tests simulate Web MIDI ports, notes and LED messages. Final hardware behavior depends on the controller, firmware and port selection.
+The last command runs the built site under `/strata/` on an ephemeral localhost port and exercises desktop and touch controls, playback, note recording, simulated Push 2, Launchpad and Launchkey ports, MIDI Learn, device removal, multi-touch pads, clip launching, simulated microphone capture, sample import, project round trips and exports. The effects checks measure timing, stereo placement, decay and bypass in exported WAV files. It uses Chromium at `/usr/bin/chromium` by default. Set `CHROME_PATH` for another installation. Run `npm run test:midi` with the dev server running for just the controller and pad checks. Use `npm run test:session` or `npm run test:effects` for targeted checks. Set `APP_URL` to exercise another build. The tests simulate Web MIDI ports, notes and LED messages. Final hardware behavior depends on the controller, firmware and port selection.
 
 Commit the source and rebuilt `docs/` files, then run `git push origin main`. To deploy, run `npm run publish:pages`. This manual command checks that the working tree is clean and `main` is up to date. It publishes the committed `docs/` tree as a new commit on `gh-pages` without force-pushing. If the deployed tree is unchanged, it skips the push.
 

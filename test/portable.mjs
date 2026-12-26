@@ -60,6 +60,18 @@ try {
       ).length === 6
   )
   await click('Stop and rewind')
+  await click('Edit Soft Rain effects')
+  await click('Effect presets')
+  await click('Small room')
+  assert.equal(
+    await tab.getByRole('slider', { name: 'Soft Rain reverb' }).getAttribute('aria-valuenow'),
+    '29'
+  )
+  await click('Close effects rack')
+  await click('Session')
+  await click('Launch scene 1 · First Light')
+  await tab.locator('[data-slot="0-0"][data-state="playing"]').waitFor()
+  await click('Stop and rewind')
   await click('Export')
   const saving = tab.waitForEvent('download', { timeout: 90000 })
   await click('Download WAV')
@@ -69,7 +81,7 @@ try {
   assert.equal(pcm.readUInt32LE(40), pcm.length - 44)
   assert.deepEqual(errors, [])
   console.log(
-    '✓ Embedded app, icon, fonts, all six audible layers and WAV export work without network access.'
+    '✓ Embedded app, icon, fonts, all six audible layers, Session, mixer effects and WAV export work without network access.'
   )
 } finally {
   await browser.close()

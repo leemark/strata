@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
-import { useStudio } from './studio.ts'
+import { studio, useStudio } from './studio.ts'
+import { measureFeedbackLatency } from './audio/effects.ts'
 import { shortcuts } from './shortcuts.ts'
 import { Header, Navigation, Footer, Toast } from './components/Chrome.tsx'
 import { Synth } from './components/Synth.tsx'
@@ -8,6 +9,7 @@ import { Soundscapes } from './components/Soundscapes.tsx'
 import { Sequencer } from './components/Sequencer.tsx'
 import { Mixer } from './components/Mixer.tsx'
 import { Dialogs } from './components/Dialogs.tsx'
+import { Session, SessionStatus } from './components/Session.tsx'
 import { Pads } from './components/Pads.tsx'
 import { LearnBar } from './components/Midi.tsx'
 import './ui/base.css'
@@ -16,6 +18,8 @@ import './ui/views.css'
 import './ui/dialogs.css'
 import './ui/pads.css'
 import './ui/midi.css'
+import './ui/session.css'
+import './ui/effects.css'
 
 function App() {
   const s = useStudio()
@@ -26,7 +30,10 @@ function App() {
       <Header />
       <div className="workspace">
         <Navigation />
-        {s.view === 'Pads' ? (
+        <SessionStatus />
+        {s.view === 'Session' ? (
+          <Session />
+        ) : s.view === 'Pads' ? (
           <Pads />
         ) : s.view === 'Soundscapes' ? (
           <Soundscapes />
@@ -45,4 +52,15 @@ function App() {
     </>
   )
 }
+void measureFeedbackLatency()
+const openDirectView = () => {
+  const route = location.hash.toLowerCase()
+  if (route === '#session') studio.switchTo('Session')
+  if (route === '#mixer' || route === '#effects') {
+    studio.switchTo('Mixer')
+    studio.inspectFx(route === '#effects' ? studio.selected : undefined)
+  }
+}
+openDirectView()
+window.addEventListener('hashchange', openDirectView)
 createRoot(document.getElementById('root')!).render(<App />)
