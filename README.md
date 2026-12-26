@@ -67,7 +67,7 @@ npm run build:pages
 npm run test:pages
 ```
 
-The last command runs the built site under `/strata/` on an ephemeral localhost port and exercises desktop and touch controls, playback, note recording, sample import, project round trips and exports. It uses Chromium at `/usr/bin/chromium` by default. Set `CHROME_PATH` for another installation. Tests write only to `test-results/`.
+The last command runs the built site under `/strata/` on an ephemeral localhost port and exercises desktop and touch controls, playback, note recording, simulated MIDI input and device removal, sample import, project round trips and exports. It uses Chromium at `/usr/bin/chromium` by default. Set `CHROME_PATH` for another installation. Tests write only to `test-results/`.
 
 ## Implementation
 

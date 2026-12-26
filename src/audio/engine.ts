@@ -6,6 +6,7 @@ import { decodeFile, loopBuffer, originalFile } from './samples.ts'
 import { writeWav } from '../files.ts'
 
 type Held = {
+  controller?: string
   track: string
   pitch: number
   velocity: number
@@ -402,18 +403,20 @@ export class Engine {
     }
   }
 
-  noteOn(key: string, track: string, pitch: number, velocity = 0.82) {
+  noteOn(key: string, track: string, pitch: number, velocity = 0.82, controller?: string) {
     if (pitch < MIN_PITCH || pitch > MAX_PITCH || !this.unlock()) return
     const ch = this.graph?.channels.get(track)
     if (!ch) return
     const now = this.ctx!.currentTime
-    const old = [...this.held].find(([, v]) => v.track === track && v.pitch === pitch && !v.down)
+    const old = [...this.held].find(
+      ([, v]) => v.track === track && v.pitch === pitch && v.controller === controller && !v.down
+    )
     if (old) {
       this.noteOff(old[0], true)
       if (this.hold) return
     }
     if (this.held.has(key)) this.noteOff(key, true)
-    const h: Held = { track, pitch, velocity: clamp(velocity, 0.01, 1), down: true }
+    const h: Held = { controller, track, pitch, velocity: clamp(velocity, 0.01, 1), down: true }
     if (ch.kind === 'drums') {
       if (!DRUMS.some(d => d.pitch === pitch)) return
       const v = ch.trigger(pitch, velocity, now)
@@ -468,7 +471,7 @@ export class Engine {
     if (!force && (this.hold || this.pedal)) {
       // A mouse reuses one pointer ID across keys. Transfer latched notes to
       // pitch-specific entries before the next press can reuse that ID.
-      const latch = 'held-' + h.track + '-' + h.pitch
+      const latch = 'held-' + (h.controller ?? '') + '-' + h.track + '-' + h.pitch
       this.held.delete(key)
       if (this.held.has(latch)) this.noteOff(latch, true)
       this.held.set(latch, h)
@@ -478,6 +481,14 @@ export class Engine {
     if (h.begin !== undefined && this.recording) this.capture(h, h.begin, this.rawStep() - h.begin)
     this.held.delete(key)
     this.idle()
+  }
+  // Keep the device identity through sustain and latch so a cable disconnect
+  // does not cut a chord played with a different device or the typing keyboard.
+  releaseMidi(controller?: string) {
+    for (const [key, h] of this.held) {
+      if (h.controller !== undefined && (controller === undefined || controller === h.controller))
+        this.noteOff(key, true)
+    }
   }
   releaseAll() {
     for (const key of [...this.held.keys()]) this.noteOff(key, true)

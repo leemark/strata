@@ -81,6 +81,9 @@ class Studio {
   dirty = false
   storageIssue = false
   midi?: MIDIAccess
+  private pedalInputs = new Set<string>()
+  private bendInput?: string
+  private modInput?: string
   midiEnabled = false
   midiBusy = false
   midiStatus = ''
@@ -424,8 +427,7 @@ class Studio {
         this.midi.onstatechange = null
         for (const input of this.midiInputs) input.onmidimessage = null
       }
-      this.engine.setHold(false, true)
-      this.engine.releaseAll()
+      this.disconnectInput()
       this.emit()
       return
     }
@@ -450,7 +452,28 @@ class Studio {
       this.emit()
     }
   }
-  private attachMidi = () => {
+  private disconnectInput(id?: string) {
+    this.engine.releaseMidi(id)
+    if (id === undefined) this.pedalInputs.clear()
+    else this.pedalInputs.delete(id)
+    this.engine.setHold(this.pedalInputs.size > 0, true)
+    const resetBend = this.bendInput !== undefined && (id === undefined || this.bendInput === id)
+    const resetMod = this.modInput !== undefined && (id === undefined || this.modInput === id)
+    if (resetBend) this.bendInput = undefined
+    if (resetMod) this.modInput = undefined
+    if (resetBend || resetMod)
+      this.engine.wheel(
+        this.selected,
+        resetBend ? 0 : this.engine.bend,
+        resetMod ? 0 : this.engine.modulation
+      )
+  }
+  private attachMidi = (event?: MIDIConnectionEvent) => {
+    const port = event?.port
+    if (port?.type === 'input' && port.state === 'disconnected') {
+      ;(port as MIDIInput).onmidimessage = null
+      this.disconnectInput(port.id)
+    }
     for (const input of this.midiInputs) input.onmidimessage = this.receiveMidi
     this.emit()
   }
@@ -458,15 +481,25 @@ class Studio {
     if (!e.data || !this.midiEnabled) return
     const [cmd, key, v] = e.data
     const kind = cmd & 240
-    const source = 'midi-' + (e.target as MIDIInput).id + '-' + (cmd & 15) + '-' + key
-    if (kind === 144 && v > 0) this.engine.noteOn(source, this.track.id, key, v / 127)
+    const controller = (e.target as MIDIInput).id
+    const source = 'midi-' + controller + '-' + (cmd & 15) + '-' + key
+    if (kind === 144 && v > 0) this.engine.noteOn(source, this.track.id, key, v / 127, controller)
     if (kind === 128 || (kind === 144 && !v)) this.engine.noteOff(source)
-    if (kind === 224)
+    if (kind === 224) {
+      this.bendInput = controller
       this.engine.wheel(this.track.id, ((v << 7) + key - 8192) / 8192, this.engine.modulation)
+    }
     if (kind === 176) {
-      if (key === 64) this.engine.setHold(v >= 64, true)
-      if (key === 1) this.engine.wheel(this.track.id, this.engine.bend, v / 127)
-      if (key === 123 || key === 120) this.engine.releaseAll()
+      if (key === 64) {
+        if (v >= 64) this.pedalInputs.add(controller)
+        else this.pedalInputs.delete(controller)
+        this.engine.setHold(this.pedalInputs.size > 0, true)
+      }
+      if (key === 1) {
+        this.modInput = controller
+        this.engine.wheel(this.track.id, this.engine.bend, v / 127)
+      }
+      if (key === 123 || key === 120) this.engine.releaseMidi(controller)
     }
   }
 }
