@@ -15,6 +15,7 @@
     "test:samples": "node test/samples.mjs",
     "test:exports": "node test/export-check.mjs",
     "test:pages": "node test/pages.mjs",
+    "publish:pages": "node scripts/publish-pages.mjs",
     "test:portable": "node test/portable.mjs",
     "format": "prettier --write src test scripts *.ts package.json tsconfig.json index.html"
   },

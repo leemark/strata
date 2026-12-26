@@ -59,7 +59,9 @@ The development server listens at http://localhost:3000. Run `npm run build` for
 
 ## GitHub Pages
 
-The Pages source is **Deploy from a branch → main → /docs**. The build uses relative asset paths and a `.nojekyll` file. To ship changes, rebuild the static files and commit the updated `docs/` directory with the source.
+GitHub Pages serves the **root of `gh-pages`**. Its contents match the static `docs/` directory on `main`. The build uses relative URLs and a `.nojekyll` file, with no server-side dependencies.
+
+To prepare a release, run the checks on `main` in a full clone.
 
 ```sh
 npm test
@@ -68,6 +70,10 @@ npm run test:pages
 ```
 
 The last command runs the built site under `/strata/` on an ephemeral localhost port and exercises desktop and touch controls, playback, note recording, simulated MIDI input and device removal, sample import, project round trips and exports. It uses Chromium at `/usr/bin/chromium` by default. Set `CHROME_PATH` for another installation. Tests write only to `test-results/`.
+
+Commit the source and rebuilt `docs/` files, then run `git push origin main`. To deploy, run `npm run publish:pages`. This manual command checks that the working tree is clean and `main` is up to date. It publishes the committed `docs/` tree as a new commit on `gh-pages` without force-pushing. If the deployed tree is unchanged, it skips the push.
+
+[Check the latest Pages build](https://github.com/leemark/strata/actions) before sharing the update.
 
 ## Implementation
 
